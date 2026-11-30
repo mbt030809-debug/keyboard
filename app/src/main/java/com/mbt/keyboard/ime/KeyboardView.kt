@@ -731,18 +731,8 @@ class KeyboardView(context: Context) : View(context) {
         bgPaint.shader = theme.backgroundShader(w, h)
         canvas.drawRect(0f, 0f, w, h, bgPaint)
         val blobs = if (!theme.frost) listOf(Blob(0.15f, 0.14f, 0.55f, 0x9EFFFFFF.toInt()), Blob(0.84f, 0.80f, 0.60f, (theme.accent and 0x00FFFFFF) or 0x90000000.toInt()), Blob(0.52f, 0.28f, 0.46f, 0x58FFFFFF), Blob(0.25f, 0.85f, 0.45f, (theme.accent and 0x00FFFFFF) or 0x4C000000)) else when (theme.frostStyle) {
-            1 -> TAUPE_BLOBS; 2 -> NAVY_BLOBS; 3 -> SUNSET_BLOBS; 4 -> PINK_BLOBS; 5 -> AURORA_BLOBS; 6 -> MINT_BLOBS
+            2 -> NAVY_BLOBS; 3 -> SUNSET_BLOBS; 4 -> PINK_BLOBS
             7 -> TAUPE_OPTICAL_BLOBS
-            8 -> listOf(Blob(0.18f, 0.28f, 0.24f, 0xFFFF5A26.toInt()), Blob(0.80f, 0.74f, 0.22f, 0xFFFF8A36.toInt()), Blob(0.68f, 0.20f, 0.12f, 0xFFFF4D38.toInt()))
-            9 -> listOf(Blob(0.20f, 0.26f, 0.28f, 0xFF3E8EFF.toInt()), Blob(0.78f, 0.76f, 0.28f, 0xFFFF4DA6.toInt()), Blob(0.45f, 0.55f, 0.14f, 0xFF70D8FF.toInt()))
-            10 -> listOf(Blob(0.24f, 0.30f, 0.30f, 0xFF5A38FF.toInt()), Blob(0.76f, 0.72f, 0.26f, 0xFFFF884D.toInt()), Blob(0.84f, 0.24f, 0.10f, 0xFFFFC866.toInt()), Blob(0.16f, 0.80f, 0.10f, 0xFFFFB45C.toInt()))
-            11 -> listOf(Blob(0.18f, 0.52f, 0.18f, 0xFFFF8AB8.toInt()), Blob(0.66f, 0.26f, 0.22f, 0xFF66C8FF.toInt()), Blob(0.82f, 0.74f, 0.18f, 0xFFB878FF.toInt()), Blob(0.32f, 0.84f, 0.08f, 0xFFFF98C8.toInt()))
-            12 -> listOf(Blob(0.22f, 0.42f, 0.32f, 0xFFFF6EC7.toInt()), Blob(0.56f, 0.48f, 0.28f, 0xFFFFC870.toInt()), Blob(0.84f, 0.64f, 0.26f, 0xFF5E54FF.toInt()))
-            13 -> listOf(Blob(0.48f, 0.48f, 0.32f, 0xFFFF9A4A.toInt()), Blob(0.26f, 0.32f, 0.22f, 0xFFFFC878.toInt()), Blob(0.74f, 0.64f, 0.22f, 0xFFFF7A66.toInt()))
-            14 -> listOf(Blob(0.20f, 0.28f, 0.24f, 0xFF28F0B4.toInt()), Blob(0.78f, 0.72f, 0.24f, 0xFFFFD24A.toInt()), Blob(0.64f, 0.24f, 0.12f, 0xFF5CE1FF.toInt()))
-            15 -> listOf(Blob(0.20f, 0.28f, 0.25f, 0xFF38E2FF.toInt()), Blob(0.80f, 0.74f, 0.25f, 0xFFFF46B8.toInt()), Blob(0.52f, 0.50f, 0.14f, 0xFF9B5CFF.toInt()))
-            16 -> listOf(Blob(0.22f, 0.30f, 0.26f, 0xFFFF784D.toInt()), Blob(0.78f, 0.70f, 0.24f, 0xFFFFC85E.toInt()), Blob(0.66f, 0.24f, 0.12f, 0xFFFF4D8A.toInt()))
-            17 -> listOf(Blob(0.20f, 0.32f, 0.20f, 0xFF5EE8D8.toInt()), Blob(0.76f, 0.30f, 0.22f, 0xFF98B8FF.toInt()), Blob(0.72f, 0.76f, 0.18f, 0xFFC8A4FF.toInt()))
             18 -> listOf(Blob(0.18f, 0.28f, 0.26f, 0xFFFF5E2E.toInt()), Blob(0.82f, 0.74f, 0.24f, 0xFFFF8F3D.toInt()), Blob(0.62f, 0.22f, 0.12f, 0xFFFF70A6.toInt()))
             19 -> listOf(Blob(0.22f, 0.24f, 0.30f, 0xFF42A5FF.toInt()), Blob(0.80f, 0.76f, 0.30f, 0xFFFF4FB8.toInt()), Blob(0.42f, 0.56f, 0.16f, 0xFF6B5CFF.toInt()))
             20 -> listOf(Blob(0.24f, 0.30f, 0.30f, 0xFF4E46FF.toInt()), Blob(0.76f, 0.74f, 0.28f, 0xFFFF8F4A.toInt()), Blob(0.18f, 0.80f, 0.12f, 0xFFFFB266.toInt()))
@@ -757,7 +747,7 @@ class KeyboardView(context: Context) : View(context) {
             29 -> listOf(Blob(0.20f, 0.28f, 0.28f, 0xFFB894FF.toInt()), Blob(0.80f, 0.72f, 0.26f, 0xFFD8A8FF.toInt()), Blob(0.50f, 0.46f, 0.16f, 0xFFFAF7FF.toInt()))
             else -> HOLO_BLOBS
         }
-        if (theme.frost && theme.frostStyle in 8..29) {
+        if (theme.frost && theme.frostStyle in 18..29) {
             // 참고 이미지(19195~19190)처럼 선명한 3D 발광 구체·오브를 배치해 유리가 투과·굴절할 때 또렷하게 비치게 함
             for ((fx, fy, rr, c) in blobs) {
                 val r = max(w, h) * rr
@@ -921,17 +911,17 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return min(w, h) * ratio
     }
 
-    /** 보조탭용 배경 둥글기: 키보드 본판과 비슷한 체감 곡률이 되도록 보조탭 높이(약 44dp)에 맞춰 0~22dp를 0~50%로 매핑 */
+    /** 보조탭용 배경 둥글기: 키보드 본판과 비슷한 체감 곡률이 되도록 보조탭 높이(약 44dp)에 맞춰 0~22dp 전체를 0~50%로 매핑 */
     fun tabRadiusFor(w: Float, h: Float, frost: Boolean = theme.frost || bgGlassOn || keyGlassOn): Float {
         val baseDp = if (bgRadiusDp >= 0f) bgRadiusDp else if (keyRadiusDp >= 0f) keyRadiusDp else if (frost) 7f * FROST_KEY_RADIUS_SCALE else 7f
-        val ratio = (baseDp / 6f * 0.5f).coerceIn(0f, 0.5f)
+        val ratio = (baseDp / com.mbt.keyboard.settings.Prefs.KEY_RADIUS_MAX * 0.5f).coerceIn(0f, 0.5f)
         return min(w, h) * ratio
     }
 
     /** 판 맨 위에서 뒤 앱 화면이 비치는 띠의 높이 (아래로 갈수록 불투명해져 판과 이어진다) */
     fun frostFadePx(): Float = FROST_FADE_DP * density
 
-    /** 위 띠의 시작 불투명도(0~1). 전복붙 탭과 같은 값이라 탭과 판이 같은 재질로 이어져 보인다 */
+    /** 위 띠의 시작 불투명도(0~1). 탭 불투명도 설정과는 무관하다 */
     var frostFadeAlpha: Float = 0.5f
         set(v) { if (field != v) { field = v; invalidate() } }
 
@@ -963,8 +953,9 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         set(v) { if (field != v) { field = v; invalidate() } }
     val effectiveGlassType: Int get() = effGlass
     private val effGlass: Int get() = if (glassType >= 0) glassType else if (theme.frost) 1 else 0
-    val bgGlassOn: Boolean get() = if (glassType >= 0) bgGlassStrength > 0.01f else theme.frost
-    val keyGlassOn: Boolean get() = if (glassType >= 0) keyGlassStrength > 0.01f else theme.frost
+    private val glassNone get() = glassType == com.mbt.keyboard.settings.Prefs.GLASS_NONE
+    val bgGlassOn: Boolean get() = if (glassType >= 0) !glassNone && bgGlassStrength > 0.01f else theme.frost
+    val keyGlassOn: Boolean get() = if (glassType >= 0) !glassNone && keyGlassStrength > 0.01f else theme.frost
 
     private val fadeMaskPaint = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN) }
 
@@ -1636,7 +1627,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.restore()
 
         // ② 색입힌 투명 면 (블러·리드·3D는 뒷배경 굴절 블러를 투과하고, 일반은 맑은 크리스탈 면으로 표현)
-        val useBlurRefract = theme.frostStyle == 7 || (glassType >= 0 && gType != 0)
+        val useBlurRefract = glassType >= 0 && gType != 0
         if (useBlurRefract) {
             canvas.save()
             canvas.clipPath(keyPath)
@@ -2262,12 +2253,24 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
     private fun onDown(id: Int, x: Float, y: Float) {
         pointers.get(id)?.let { finish(it, fire = false) }   // 비정상적으로 남은 상태 정리
+        commitHeldKeys()   // 누른 순서대로 입력: 새 손가락의 키를 보기 전에 (자판이 바뀔 수 있다) 앞 손가락의 키를 확정
         val p = Pointer(x, y)
         pointers.put(id, p)
         p.cell = hit(x, y)
         if (p.cell != null) haptics?.key()
         invalidateCell(p.cell)
         onPressedChanged(p, isDown = true)
+    }
+
+    /** 아직 누르고 있는 키(쉬프트 제외)를 지금 입력하고, 그 손가락은 뗄 때까지 무시한다 */
+    private fun commitHeldKeys() {
+        for (i in 0 until pointers.size()) {
+            val p = pointers.valueAt(i)
+            val c = p.cell ?: continue
+            if (p.ignore || p.shiftHeld || c.key.type == KeyType.SHIFT) continue
+            finish(p, fire = true)
+            p.ignore = true
+        }
     }
 
     /** 새로 눌린 키에 맞게 쉬프트·반복·꾹 누르기 처리 시작 */
@@ -2624,10 +2627,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         )
 
         /** 웜 그레이지: 따뜻한 회갈색에 밝은 모래빛과 푸른 회색 */
-        private val TAUPE_BLOBS = listOf(
-            Blob(0.20f, 0.20f, 0.55f, 0xCCC9BFAE.toInt()), Blob(0.80f, 0.10f, 0.50f, 0xCCD8D0C4.toInt()),
-            Blob(0.70f, 0.95f, 0.55f, 0xCC8C91A3.toInt()), Blob(0.05f, 0.95f, 0.35f, 0x99A89A86.toInt()),
-        )
 
         private val TAUPE_OPTICAL_BLOBS = listOf(Blob(0.18f, 0.28f, 0.42f, 0xF2FFF6E6.toInt()), Blob(0.42f, 0.22f, 0.36f, 0xE6DFC39D.toInt()), Blob(0.32f, 0.72f, 0.40f, 0xE6C8A378.toInt()), Blob(0.76f, 0.32f, 0.42f, 0xE6EEF3FF.toInt()), Blob(0.80f, 0.74f, 0.46f, 0xE6859AD4.toInt()), Blob(0.12f, 0.88f, 0.32f, 0xCC7B8399.toInt()))
 
@@ -2644,16 +2643,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         )
 
         /** 오로라: 밤하늘에 청록·보라·파랑 빛 */
-        private val AURORA_BLOBS = listOf(
-            Blob(0.20f, 0.15f, 0.42f, 0x996EF3D6.toInt()), Blob(0.85f, 0.25f, 0.45f, 0x99966EFF.toInt()),
-            Blob(0.60f, 0.95f, 0.50f, 0x8C3C78C8.toInt()),
-        )
 
         /** 민트 소다: 시원한 민트·하늘빛 */
-        private val MINT_BLOBS = listOf(
-            Blob(0.15f, 0.12f, 0.38f, 0xD9FFFFFF.toInt()), Blob(0.85f, 0.80f, 0.50f, 0xE6A0D7FF.toInt()),
-            Blob(0.40f, 0.50f, 0.30f, 0x99A6ECDC.toInt()),
-        )
 
         /** 딥 네이비: 어두운 남색에 보랏빛·청록빛 */
         private val NAVY_BLOBS = listOf(

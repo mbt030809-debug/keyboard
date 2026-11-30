@@ -214,7 +214,6 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         view.swipeDouble = Prefs.singleSwipeDouble(this)
         view.numberLeft = Prefs.numberKeysLeft(this)
         view.fontScale = Prefs.fontScalePercent(this) / 100f
-        view.frostFadeAlpha = Prefs.fnTabAlphaPercent(this) / 100f
         view.keyOpacity = Prefs.keyOpacityPercent(this) / 100f
         view.bgOpacity = Prefs.bgOpacityPercent(this) / 100f
         view.glassType = Prefs.glassType(this)
@@ -441,6 +440,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         refreshAutoCaps()      // 영어 자판이고 입력칸이 문장 시작이면 첫 글자는 대문자
     }
 
+    /** 키보드만 내려가도(입력칸은 그대로) 음성인식을 끝낸다: 안 보이는 채로 마이크가 계속 듣지 않게 */
+    override fun onFinishInputView(finishingInput: Boolean) {
+        abortVoice()
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onFinishInput() {
         deletions.clear()
         composer.reset()
@@ -630,7 +635,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun selectAllFallback(ic: android.view.inputmethod.InputConnection, terminal: Boolean) {
         val before = ic.getTextBeforeCursor(100_000, 0)?.length ?: 0
         val after = ic.getTextAfterCursor(100_000, 0)?.length ?: 0
-        if (before + after > 0 && ic.setSelection(0, before + after)) return
+        // 이미 일부가 선택돼 있으면 그 글자는 커서 앞·뒤 어느 쪽에도 들어가지 않으므로 따로 더한다
+        val length = before + (ic.getSelectedText(0)?.length ?: 0) + after
+        if (length > 0 && ic.setSelection(0, length)) return
         if (terminal) { say(getString(R.string.edit_unsupported_terminal)); return }
         sendCtrlKey(android.view.KeyEvent.KEYCODE_A, ic)
     }

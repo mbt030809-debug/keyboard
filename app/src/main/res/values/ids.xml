@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <item name="switchNumberLeft" type="id" />
+    <item name="radioNumberPos" type="id" />
+    <item name="radioNumberLeft" type="id" />
+    <item name="radioNumberTop" type="id" />
     <item name="switchFnTab" type="id" />
-    <item name="valueFontScale" type="id" />
-    <item name="sliderFontScale" type="id" />
+    <item name="switchSplit" type="id" />
+    <item name="switchSplitDup" type="id" />
 </resources>

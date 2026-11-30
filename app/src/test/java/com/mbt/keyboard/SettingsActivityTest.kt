@@ -27,14 +27,13 @@ class SettingsActivityTest {
         }
     }
 
-    @Test fun checkUpdateButtonDownloadsInAppInsteadOfOpeningTheBrowser() {
-        com.mbt.keyboard.UpdateInstaller.fetchLatestBuild = { null }       // 테스트에서는 네트워크를 쓰지 않는다
+    @Test fun checkUpdateButtonOnlyOpensTheReleasePageInTheBrowser() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
                 a.findViewById<android.view.View>(R.id.btnCheckUpdate).performClick()
                 val next = org.robolectric.Shadows.shadowOf(a).nextStartedActivity
-                // 브라우저(ACTION_VIEW)로 보내지 않는다: 설치 허용 설정 화면이거나 아무 화면도 없음(다운로드 시작)
-                assertTrue(next == null || next.action != android.content.Intent.ACTION_VIEW)
+                assertEquals(android.content.Intent.ACTION_VIEW, next.action)
+                assertEquals("https://github.com/mbt030809-debug/keyboard/releases/tag/latest", next.dataString)
             }
         }
     }
@@ -73,7 +72,7 @@ class SettingsActivityTest {
     }
 
     private fun visibleSections(a: SettingsActivity) =
-        listOf(R.id.sectionStart, R.id.sectionInput, R.id.sectionScreen, R.id.sectionTheme)
+        listOf(R.id.sectionStart, R.id.sectionInput, R.id.sectionTheme, R.id.sectionScreen)
             .map { a.findViewById<android.view.View>(it).visibility == android.view.View.VISIBLE }
 
     @Test fun tabsShowExactlyOneSectionAtATime() {
@@ -98,7 +97,7 @@ class SettingsActivityTest {
             sc.onActivity { a ->
                 fun parentSection(id: Int): Int {
                     var v: android.view.View? = a.findViewById(id)
-                    val sections = listOf(R.id.sectionStart, R.id.sectionInput, R.id.sectionScreen, R.id.sectionTheme)
+                    val sections = listOf(R.id.sectionStart, R.id.sectionInput, R.id.sectionTheme, R.id.sectionScreen)
                     while (v != null) { if (v.id in sections) return sections.indexOf(v.id); v = v.parent as? android.view.View }
                     return -1
                 }
@@ -107,9 +106,9 @@ class SettingsActivityTest {
                 assertEquals(1, parentSection(R.id.sliderPause)); assertEquals(1, parentSection(R.id.sliderRepeat))
                 assertEquals(1, parentSection(R.id.switchHaptic)); assertEquals(1, parentSection(R.id.switchClipboard))
                 assertEquals(1, parentSection(R.id.editPhrases))
-                assertEquals(3, parentSection(R.id.themeList)); assertEquals(2, parentSection(R.id.previewContainer))
-                assertEquals(1, parentSection(R.id.switchSplit)); assertEquals(1, parentSection(R.id.switchSplitDup))
-                assertEquals(0, parentSection(R.id.versionText)); assertEquals(3, parentSection(R.id.glassTypeChips)); assertEquals(3, parentSection(R.id.sliderKeyOpacity))
+                assertEquals(2, parentSection(R.id.themeList)); assertEquals(3, parentSection(R.id.previewContainer))
+                assertEquals(2, parentSection(R.id.sliderFontScale)); assertEquals(2, parentSection(R.id.sliderKeyRadius)); assertEquals(2, parentSection(R.id.sliderBgRadius))
+                assertEquals(0, parentSection(R.id.versionText)); assertEquals(2, parentSection(R.id.glassTypeChips)); assertEquals(2, parentSection(R.id.sliderKeyOpacity))
             }
         }
     }

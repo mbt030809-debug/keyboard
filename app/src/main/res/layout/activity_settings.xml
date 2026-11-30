@@ -88,12 +88,12 @@
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/tab_screen" />
+            android:text="@string/tab_theme" />
 
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/tab_theme" />
+            android:text="@string/tab_screen" />
     </com.google.android.material.tabs.TabLayout>
 
     <ScrollView
@@ -347,68 +347,6 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/sec_split" />
-
-                <com.google.android.material.card.MaterialCardView
-                    style="@style/Widget.Mbt.Card"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="12dp">
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:padding="16dp">
-
-                        <TextView
-                            style="@style/Widget.Mbt.CardTitle"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/split_title" />
-
-                        <TextView
-                            style="@style/Widget.Mbt.CardDesc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/split_desc"
-                            android:visibility="gone" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchSplit"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/split_switch"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchSplitDup"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="4dp"
-                            android:text="@string/split_dup_switch"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
-
-                        <TextView
-                            style="@style/Widget.Mbt.CardDesc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/split_dup_desc"
-                            android:visibility="gone" />
-                    </LinearLayout>
-                </com.google.android.material.card.MaterialCardView>
-
-                <TextView
-                    style="@style/Widget.Mbt.SectionLabel"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
                     android:layout_marginTop="12dp"
                     android:layout_marginBottom="8dp"
                     android:text="@string/sec_layout" />
@@ -477,20 +415,89 @@
                             android:layout_marginBottom="8dp"
                             android:background="@color/hairline" />
 
-                        <com.google.android.material.materialswitch.MaterialSwitch
-                            android:id="@+id/switchSwipeDouble"
+                        <LinearLayout
+                            android:id="@+id/groupSingle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/swipe_double_switch"
-                            android:textColor="@color/text_primary"
-                            android:textSize="14sp" />
+                            android:orientation="vertical">
+
+                        <TextView
+                            style="@style/Widget.Mbt.RowLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/double_mode_title" />
+
+                        <RadioGroup
+                            android:id="@+id/radioDoubleMode"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                            <RadioButton
+                                android:id="@+id/radioDoubleTap"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/double_mode_tap"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp" />
+                            <RadioButton
+                                android:id="@+id/radioDoubleSwipe"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/double_mode_swipe"
+                                android:textColor="@color/text_primary"
+                                android:textSize="14sp" />
+                        </RadioGroup>
+
+                        <TextView
+                            android:id="@+id/descDoubleSwipe"
+                            style="@style/Widget.Mbt.CardDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/swipe_double_desc" />
+
+                        <LinearLayout
+                            android:id="@+id/groupPause"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Widget.Mbt.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="@string/timing_pause_label" />
+
+                            <TextView
+                                android:id="@+id/valuePause"
+                                style="@style/Widget.Mbt.KeycapValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderPause"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="1"
+                            android:valueFrom="2"
+                            android:valueTo="20" />
 
                         <TextView
                             style="@style/Widget.Mbt.CardDesc"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/swipe_double_desc"
-                            android:visibility="gone" />
+                            android:text="@string/timing_pause_desc" />
+                        </LinearLayout>
+                        </LinearLayout>
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
@@ -557,41 +564,6 @@
                             android:layout_height="wrap_content"
                             android:text="@string/timing_title" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                style="@style/Widget.Mbt.RowLabel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/timing_pause_label" />
-
-                            <TextView
-                                android:id="@+id/valuePause"
-                                style="@style/Widget.Mbt.KeycapValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderPause"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="1"
-                            android:valueFrom="2"
-                            android:valueTo="20" />
-
-                        <TextView
-                            style="@style/Widget.Mbt.CardDesc"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/timing_pause_desc"
-                            android:visibility="gone" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -955,7 +927,7 @@
                             style="@style/Widget.Mbt.CardTitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/theme_section_glass" />
+                            android:text="@string/look_size_title" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
@@ -969,27 +941,27 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="키 글래스" />
+                                android:text="@string/font_scale_label" />
 
                             <TextView
-                                android:id="@+id/valueKeyGlass"
+                                android:id="@+id/valueFontScale"
                                 style="@style/Widget.Mbt.KeycapValue"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
                         <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderKeyGlass"
+                            android:id="@+id/sliderFontScale"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:stepSize="5"
-                            android:valueFrom="0"
-                            android:valueTo="100" />
+                            android:valueFrom="70"
+                            android:valueTo="150" />
 
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
+                            android:layout_marginTop="12dp"
                             android:gravity="center_vertical"
                             android:orientation="horizontal">
 
@@ -998,22 +970,71 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="배경 글래스" />
+                                android:text="키 둥글기" />
 
                             <TextView
-                                android:id="@+id/valueBgGlass"
+                                android:id="@+id/valueKeyRadius"
                                 style="@style/Widget.Mbt.KeycapValue"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content" />
                         </LinearLayout>
 
                         <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderBgGlass"
+                            android:id="@+id/sliderKeyRadius"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:stepSize="5"
+                            android:stepSize="1"
                             android:valueFrom="0"
-                            android:valueTo="100" />
+                            android:valueTo="22" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Widget.Mbt.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="배경·보조탭 둥글기" />
+
+                            <TextView
+                                android:id="@+id/valueBgRadius"
+                                style="@style/Widget.Mbt.KeycapValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderBgRadius"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="1"
+                            android:valueFrom="0"
+                            android:valueTo="22" />
+                    </LinearLayout>
+                </com.google.android.material.card.MaterialCardView>
+
+                <com.google.android.material.card.MaterialCardView
+                    style="@style/Widget.Mbt.Card"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="12dp">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:padding="16dp">
+
+                        <TextView
+                            style="@style/Widget.Mbt.CardTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/theme_section_glass" />
 
                         <com.google.android.material.chip.ChipGroup
                             android:id="@+id/glassTypeChips"
@@ -1026,11 +1047,18 @@
                             app:singleSelection="true">
 
                             <com.google.android.material.chip.Chip
+                                android:id="@+id/chipGlassNone"
+                                style="@style/Widget.Mbt.Chip"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="없음" />
+
+                            <com.google.android.material.chip.Chip
                                 android:id="@+id/chipGlassNormal"
                                 style="@style/Widget.Mbt.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="일반" />
+                                android:text="맑은 유리" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipGlassBlur"
@@ -1060,6 +1088,78 @@
                                 android:layout_height="wrap_content"
                                 android:text="무광" />
                         </com.google.android.material.chip.ChipGroup>
+
+                        <LinearLayout
+                            android:id="@+id/groupGlassStrength"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Widget.Mbt.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="키 효과 강도" />
+
+                            <TextView
+                                android:id="@+id/valueKeyGlass"
+                                style="@style/Widget.Mbt.KeycapValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderKeyGlass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:valueFrom="0"
+                            android:valueTo="100" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Widget.Mbt.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="배경 효과 강도" />
+
+                            <TextView
+                                android:id="@+id/valueBgGlass"
+                                style="@style/Widget.Mbt.KeycapValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderBgGlass"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:valueFrom="0"
+                            android:valueTo="100" />
+
+                        <TextView
+                            style="@style/Widget.Mbt.CardDesc"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="@string/glass_strength_desc" />
+                        </LinearLayout>
+
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 

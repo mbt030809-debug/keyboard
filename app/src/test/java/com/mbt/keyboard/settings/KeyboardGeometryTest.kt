@@ -159,7 +159,7 @@ class NumberRowGeometryTest {
         assertEquals(24, g.rowGapBy(99).rowGapDp)
         assertEquals(40, g.numHeightBy(-99).numHeightPct)
         assertEquals(120, g.numHeightBy(99).numHeightPct)
-        assertEquals(85, g.numHeightBy(1).numHeightPct)            // 5%씩
+        assertEquals(81, g.numHeightBy(1).numHeightPct)            // 1%씩
         assertEquals(6, g.numRowGapDp)
         assertEquals(listOf(3, 3, 3, 3), g.hitShifts)                    // 기본: 인식 영역을 아래로 3dp
         assertEquals(-8, g.hit0By(-99).hit0Dp)

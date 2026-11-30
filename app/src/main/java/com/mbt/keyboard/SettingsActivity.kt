@@ -44,6 +44,15 @@ class SettingsActivity : AppCompatActivity() {
 
     private val imm get() = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
+    /** 업데이트: 앱이 직접 내려받거나 설치하지 않고, 최신 릴리스 페이지를 브라우저로 연다 (인터넷·설치 권한 불필요) */
+    private fun openReleasePage() {
+        try {
+            startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(UPDATE_URL)))
+        } catch (_: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, R.string.update_no_browser, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this)
@@ -75,7 +84,7 @@ class SettingsActivity : AppCompatActivity() {
             getString(R.string.version_label, info.versionName, info.versionCode)
 
         // 업데이트 확인: 새 빌드가 있을 때만 최신 APK를 내려받아 바로 설치 화면을 연다 (내려받기는 시스템 다운로드 관리자가 처리)
-        findViewById<View>(R.id.btnCheckUpdate).setOnClickListener { UpdateInstaller.checkAndStart(this, UPDATE_URL) }
+        findViewById<View>(R.id.btnCheckUpdate).setOnClickListener { openReleasePage() }
 
         // 클립보드 기록: 켜기/끄기, 전체 삭제
         val clip = findViewById<MaterialSwitch>(R.id.switchClipboard)
@@ -128,7 +137,7 @@ class SettingsActivity : AppCompatActivity() {
             if (fromUser) Prefs.setRepeatCps(this, value.toInt())
         }
 
-        // 탭 불투명도 슬라이더 (탭 표시 스위치는 화면 › ④ 보조탭 안으로 이동)
+        // 탭 불투명도 슬라이더 (탭 표시 스위치는 크기·배치 › ③ 보조키 안에 있다)
         val sliderFnAlpha = findViewById<Slider>(R.id.sliderFnTabAlpha)
         val valueFnAlpha = findViewById<TextView>(R.id.valueFnTabAlpha)
         sliderFnAlpha.value = Prefs.fnTabAlphaPercent(this).toFloat()
@@ -160,32 +169,52 @@ class SettingsActivity : AppCompatActivity() {
         val sliderKeyGlass = findViewById<Slider>(R.id.sliderKeyGlass)
         val valueKeyGlass = findViewById<TextView>(R.id.valueKeyGlass)
         sliderKeyGlass.value = Prefs.keyGlassStrengthPercent(this).toFloat()
-        valueKeyGlass.text = "${Prefs.keyGlassStrengthPercent(this)}%"
+        valueKeyGlass.text = strengthText(Prefs.keyGlassStrengthPercent(this))
         sliderKeyGlass.addOnChangeListener { _, value, fromUser ->
-            valueKeyGlass.text = "${value.toInt()}%"
+            valueKeyGlass.text = strengthText(value.toInt())
             if (fromUser) Prefs.setKeyGlassStrengthPercent(this, value.toInt())
         }
 
         val sliderBgGlass = findViewById<Slider>(R.id.sliderBgGlass)
         val valueBgGlass = findViewById<TextView>(R.id.valueBgGlass)
         sliderBgGlass.value = Prefs.bgGlassStrengthPercent(this).toFloat()
-        valueBgGlass.text = "${Prefs.bgGlassStrengthPercent(this)}%"
+        valueBgGlass.text = strengthText(Prefs.bgGlassStrengthPercent(this))
         sliderBgGlass.addOnChangeListener { _, value, fromUser ->
-            valueBgGlass.text = "${value.toInt()}%"
+            valueBgGlass.text = strengthText(value.toInt())
             if (fromUser) Prefs.setBgGlassStrengthPercent(this, value.toInt())
         }
 
         val glassChips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.glassTypeChips)
-        val glassChipIds = listOf(R.id.chipGlassNormal, R.id.chipGlassBlur, R.id.chipGlassReed, R.id.chipGlass3d, R.id.chipGlassMatte)
-        glassChips.check(glassChipIds[Prefs.glassType(this).coerceIn(0, 4)])
+        // 순서 = 저장 값 (0 맑은 유리 … 4 무광, 5 없음)
+        val glassChipIds = listOf(R.id.chipGlassNormal, R.id.chipGlassBlur, R.id.chipGlassReed, R.id.chipGlass3d, R.id.chipGlassMatte, R.id.chipGlassNone)
+        val groupStrength = findViewById<View>(R.id.groupGlassStrength)
+        fun showStrength() { groupStrength.visibility = if (Prefs.glassType(this) == Prefs.GLASS_NONE) View.GONE else View.VISIBLE }
+        glassChips.check(glassChipIds[Prefs.glassType(this)])
+        showStrength()
         glassChips.setOnCheckedStateChangeListener { _, checkedIds ->
             val checked = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
             val idx = glassChipIds.indexOf(checked)
-            if (idx >= 0) Prefs.setGlassType(this, idx)
+            if (idx >= 0) { Prefs.setGlassType(this, idx); showStrength() }
         }
         
         
 
+
+        // 글자 크기·모서리 둥글기: 바꾸는 즉시 저장
+        fun bindLook(sliderId: Int, valueId: Int, current: Int, text: (Int) -> String, save: (Int) -> Unit) {
+            val bar = findViewById<Slider>(sliderId)
+            val label = findViewById<TextView>(valueId)
+            // 슬라이더는 눈금에 맞지 않는 값이면 앱이 꺼지므로 가장 가까운 눈금에 놓는다 (저장 값은 그대로)
+            bar.value = (bar.valueFrom + Math.round((current - bar.valueFrom) / bar.stepSize) * bar.stepSize).coerceIn(bar.valueFrom, bar.valueTo)
+            label.text = text(current)
+            bar.addOnChangeListener { _, v, fromUser ->
+                label.text = text(v.toInt())
+                if (fromUser) save(v.toInt())
+            }
+        }
+        bindLook(R.id.sliderFontScale, R.id.valueFontScale, Prefs.fontScalePercent(this), { getString(R.string.font_scale_value, it) }) { Prefs.setFontScalePercent(this, it) }
+        bindLook(R.id.sliderKeyRadius, R.id.valueKeyRadius, Prefs.keyRadiusDp(this), { "${it}dp" }) { Prefs.setKeyRadiusDp(this, it) }
+        bindLook(R.id.sliderBgRadius, R.id.valueBgRadius, Prefs.bgRadiusDp(this), { "${it}dp" }) { Prefs.setBgRadiusDp(this, it) }
 
         // 진동 피드백: 바꾸는 즉시 저장하고 체험 진동
         val preview = Haptics(this)
@@ -224,16 +253,6 @@ class SettingsActivity : AppCompatActivity() {
             preview.refresh(); preview.key()
         }
 
-        // 갈라진 자판: 켜고 끄는 즉시 저장
-        val split = findViewById<MaterialSwitch>(R.id.switchSplit)
-        split.isChecked = Prefs.splitOnLargeScreen(this)
-        split.setOnCheckedChangeListener { _, on -> Prefs.setSplitOnLargeScreen(this, on) }
-
-        // 영어 갈라진 자판: 안쪽 키 복제 (켜고 끄는 즉시 저장)
-        val splitDup = findViewById<MaterialSwitch>(R.id.switchSplitDup)
-        splitDup.isChecked = Prefs.splitDuplicateKeys(this)
-        splitDup.setOnCheckedChangeListener { _, on -> Prefs.setSplitDuplicateKeys(this, on) }
-
         // 한글 자판 선택: 고르는 즉시 저장
         val radio = findViewById<RadioGroup>(R.id.radioLayout)
         radio.check(
@@ -248,14 +267,19 @@ class SettingsActivity : AppCompatActivity() {
                 this,
                 when (checked) { R.id.radioDubeolsik -> Layouts.KO; R.id.radioMoaki -> Layouts.MOA; else -> Layouts.KOS },
             )
+            showSingleOptions()
         }
 
 
 
-        // 단모음 개선판 (밀어서 쌍자음·ㅑㅕㅛㅠ)
-        val swipeDouble = findViewById<MaterialSwitch>(R.id.switchSwipeDouble)
-        swipeDouble.isChecked = Prefs.singleSwipeDouble(this)
-        swipeDouble.setOnCheckedChangeListener { _, on -> Prefs.setSingleSwipeDouble(this, on) }
+        // 단모음 전용: 쌍자음 입력 방식(두 번 치기 / 밀기). 시간 설정은 두 번 치기일 때만 의미가 있다
+        val doubleMode = findViewById<RadioGroup>(R.id.radioDoubleMode)
+        doubleMode.check(if (Prefs.singleSwipeDouble(this)) R.id.radioDoubleSwipe else R.id.radioDoubleTap)
+        doubleMode.setOnCheckedChangeListener { _, checked ->
+            Prefs.setSingleSwipeDouble(this, checked == R.id.radioDoubleSwipe)
+            showSingleOptions()
+        }
+        showSingleOptions()
 
         // 상용문구: 입력하는 즉시 저장
         val edit = findViewById<EditText>(R.id.editPhrases)
@@ -268,15 +292,25 @@ class SettingsActivity : AppCompatActivity() {
         setupBackupRestore()
     }
 
-    /** 위쪽 탭(시작·입력·화면·정보)을 누르면 그 탭의 카드들만 보인다 */
+    private fun strengthText(pct: Int) = if (pct == 0) "꺼짐" else "$pct%"
+
+    private fun showSingleOptions() {
+        fun show(id: Int, on: Boolean) { findViewById<View>(id).visibility = if (on) View.VISIBLE else View.GONE }
+        val swipe = Prefs.singleSwipeDouble(this)
+        show(R.id.groupSingle, Prefs.koreanLayout(this) == Layouts.KOS)
+        show(R.id.descDoubleSwipe, swipe)
+        show(R.id.groupPause, !swipe)
+    }
+
+    /** 위쪽 탭(시작·입력·모양·크기·배치)을 누르면 그 탭의 카드들만 보인다 */
     private fun setupTabs(saved: Bundle?) {
         val screenSection = findViewById<View>(R.id.sectionScreen)
         resizePane = ResizePane(this, screenSection, layoutInflater)
-        val scrollIds = listOf(R.id.sectionStart, R.id.sectionInput, null, R.id.sectionTheme)
+        val scrollIds = listOf(R.id.sectionStart, R.id.sectionInput, R.id.sectionTheme, null)
         val tabs = findViewById<TabLayout>(R.id.tabs)
         val scroll = findViewById<android.widget.ScrollView>(R.id.scroll)
         fun show(i: Int) {
-            val isScreen = (i == 2)
+            val isScreen = (i == TAB_SIZE)
             scroll.visibility = if (isScreen) View.GONE else View.VISIBLE
             screenSection.visibility = if (isScreen) View.VISIBLE else View.GONE
             if (isScreen) {
@@ -602,7 +636,7 @@ class SettingsActivity : AppCompatActivity() {
                 val raw = cm.primaryClip?.getItemAt(0)?.coerceToText(this@SettingsActivity)?.toString() ?: ""
                 if (raw.isNotBlank() && Prefs.importJson(this@SettingsActivity, raw)) {
                     Toast.makeText(this@SettingsActivity, "설정을 불러왔습니다", Toast.LENGTH_SHORT).show()
-                    recreate()
+                    reopen()
                 } else {
                     Toast.makeText(this@SettingsActivity, "클립보드에 유효한 설정 데이터가 없습니다", Toast.LENGTH_SHORT).show()
                 }
@@ -613,6 +647,15 @@ class SettingsActivity : AppCompatActivity() {
             card.addView(box)
             section.addView(card)
         }
+    }
+
+    /**
+     * 설정을 불러온 뒤 화면을 새로 연다. recreate()는 예전 스위치·선택·입력창 상태를 되살려
+     * 변경 감지 코드가 불러온 값을 덮어쓰므로 쓰지 않는다.
+     */
+    private fun reopen() {
+        finish()
+        startActivity(Intent(this, SettingsActivity::class.java))
     }
 
     @Deprecated("Deprecated in Java")
@@ -632,7 +675,7 @@ class SettingsActivity : AppCompatActivity() {
             } catch (_: Exception) { "" }
             if (raw.isNotBlank() && Prefs.importJson(this, raw)) {
                 Toast.makeText(this, "설정을 불러왔습니다", Toast.LENGTH_SHORT).show()
-                recreate()
+                reopen()
             } else {
                 Toast.makeText(this, "유효한 설정 파일이 아닙니다", Toast.LENGTH_SHORT).show()
             }
@@ -640,10 +683,11 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private companion object {
-        const val UPDATE_URL = "https://github.com/mbt030809-debug/keyboard/releases/latest/download/mbt-keyboard-latest.apk"
+        const val UPDATE_URL = "https://github.com/mbt030809-debug/keyboard/releases/tag/latest"
         const val STATE_TAB = "tab"
         const val TAB_START = 0
         const val TAB_INPUT = 1
+        const val TAB_SIZE = 3
         const val REQ_EXPORT_FILE = 9001
         const val REQ_IMPORT_FILE = 9002
     }

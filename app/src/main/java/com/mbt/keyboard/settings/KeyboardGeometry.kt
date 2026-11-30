@@ -243,7 +243,7 @@ data class KeyboardGeometry(
 
         const val NUM_HEIGHT_MIN = 40
         const val NUM_HEIGHT_MAX = 120
-        const val NUM_HEIGHT_STEP = 5
+        const val NUM_HEIGHT_STEP = 1
         const val NUM_HEIGHT_DEFAULT = 80          // 예전 고정값(0.8배)
 
         /** 폴드 안쪽 화면·태블릿처럼 넓은 화면의 기준 (가장 짧은 변, dp) */

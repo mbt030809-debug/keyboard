@@ -108,7 +108,7 @@ class SplitProfileTest {
         assertEquals(0.33f, kb.splitGapFraction, 0.001f)
     }
 
-    private fun tap(a: ResizeActivity, id: Int) {
+    private fun tap(a: SettingsActivity, id: Int) {
         val v = a.findViewById<View>(id)
         val t = android.os.SystemClock.uptimeMillis()
         v.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 1f, 1f, 0))
@@ -117,8 +117,9 @@ class SplitProfileTest {
 
     @Test @Config(sdk = [34], qualifiers = "w800dp-h360dp-land")
     fun resizeScreenOnFoldedLandscapeEditsOnlyTheLandscapeGap() {
-        ActivityScenario.launch(ResizeActivity::class.java).use { sc ->
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
+                a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageChips).getChildAt(4).performClick()   // ⑤ 갈라짐
                 val container = a.findViewById<android.view.ViewGroup>(R.id.previewContainer)
                 val hr = container.getChildAt(0)
                 val ov = (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<ResizeOverlayView>().single()

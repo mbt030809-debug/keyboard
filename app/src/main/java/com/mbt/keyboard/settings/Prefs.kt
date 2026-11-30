@@ -298,11 +298,14 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_KOREAN, id).apply()
     }
 
+    private val OBSOLETE_KEYS = setOf("mirror_strength_pct", "mirror_reflection_enabled", "tab_glass_strength_pct")
+
     /** 모든 설정과 상용문구를 JSON 문자열로 내보낸다 */
     fun exportJson(context: Context): String {
         val root = org.json.JSONObject()
         val pObj = org.json.JSONObject()
         for ((k, v) in prefs(context).all) {
+            if (k in OBSOLETE_KEYS) continue
             when (v) {
                 is Boolean, is Int, is Long, is Float, is Double, is String -> pObj.put(k, v)
             }
@@ -320,6 +323,7 @@ object Prefs {
         val keys = pObj.keys()
         while (keys.hasNext()) {
             val k = keys.next()
+            if (k in OBSOLETE_KEYS) continue
             when (val v = pObj.get(k)) {
                 is Boolean -> ed.putBoolean(k, v)
                 is Long -> ed.putLong(k, v)
@@ -328,6 +332,7 @@ object Prefs {
                 is String -> ed.putString(k, v)
             }
         }
+        OBSOLETE_KEYS.forEach { ed.remove(it) }
         ed.apply()
         if (root.has("phrases")) {
             com.mbt.keyboard.phrase.Phrases.saveRaw(context, root.getString("phrases"))
@@ -341,6 +346,8 @@ const val GLASS_BLUR = 1
 const val GLASS_REED = 2
 const val GLASS_3D = 3
 const val GLASS_MATTE = 4
+/** 유리 효과를 그리지 않는다 (강도 값은 보관) */
+const val GLASS_NONE = 5
 
 const val KEY_GLASS_TYPE = "glass_type"
 const val KEY_KEY_GLASS_STRENGTH = "key_glass_strength_pct"
@@ -378,11 +385,11 @@ fun setTextColor(context: Context, color: Int) =
     
 fun glassType(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_GLASS_TYPE, GLASS_BLUR)
-    .coerceIn(GLASS_NORMAL, GLASS_MATTE)
+    .coerceIn(GLASS_NORMAL, GLASS_NONE)
 
     fun setGlassType(context: Context, type: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-    .putInt(KEY_GLASS_TYPE, type.coerceIn(GLASS_NORMAL, GLASS_MATTE)).apply()
+    .putInt(KEY_GLASS_TYPE, type.coerceIn(GLASS_NORMAL, GLASS_NONE)).apply()
     
 fun keyGlassStrengthPercent(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_KEY_GLASS_STRENGTH, 65)

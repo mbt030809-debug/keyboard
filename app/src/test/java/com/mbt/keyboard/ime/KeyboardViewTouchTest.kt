@@ -92,7 +92,7 @@ class KeyboardViewTouchTest {
         assertEquals(listOf("ㄱ", "ㅏ"), rec.keys)
     }
 
-    @Test fun rapidRolloverOfThreeKeysKeepsOrderOfRelease() {
+    @Test fun rapidRolloverOfThreeKeysKeepsOrderOfPress() {
         downTime = SystemClock.uptimeMillis()
         val a = p(0, "ㅎ"); val b = p(1, "ㅏ"); val c = p(2, "ㄴ")
         send(ev(MotionEvent.ACTION_DOWN, a))
@@ -104,14 +104,14 @@ class KeyboardViewTouchTest {
         assertEquals(listOf("ㅎ", "ㅏ", "ㄴ"), rec.keys)
     }
 
-    @Test fun twoFingersReleasedInReverseOrderBothFire() {
+    @Test fun twoFingersReleasedInReverseOrderFireInPressOrder() {
         downTime = SystemClock.uptimeMillis()
         val a = p(0, "ㅂ"); val b = p(1, "ㅈ")
         send(ev(MotionEvent.ACTION_DOWN, a))
         send(ev(MotionEvent.ACTION_POINTER_DOWN, a, b, actionIndex = 1))
         send(ev(MotionEvent.ACTION_POINTER_UP, a, b, actionIndex = 1))     // 나중에 눌린 손가락 먼저 뗌
         send(ev(MotionEvent.ACTION_UP, a))
-        assertEquals(listOf("ㅈ", "ㅂ"), rec.keys)
+        assertEquals(listOf("ㅂ", "ㅈ"), rec.keys)
     }
 
     @Test fun holdingShiftWhileTypingReportsShiftPressAndRelease() {

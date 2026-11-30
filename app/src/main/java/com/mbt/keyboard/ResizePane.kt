@@ -39,6 +39,8 @@ class ResizePane(
     private val large get() = ScreenProfile.isLarge(context)
     private val landscape get() = ScreenProfile.isLandscape(context)
     private var geometry: KeyboardGeometry = Prefs.geometry(context, large, landscape).copy(xDp = 0, raiseDp = 0)
+    /** 마지막으로 저장돼 있던 값. 화면에서 바꾸지 않았으면 다시 저장하지 않는다 (불러온 설정을 옛 값으로 덮지 않게) */
+    private var savedGeometry = Prefs.geometry(context, large, landscape)
     private val host: FrameLayout
     private val keyboard: KeyboardView
     private val fnTab: FnTab
@@ -140,16 +142,9 @@ class ResizePane(
                 addLinkedStepper(context.getString(R.string.resize_pad_right), ResizeOverlayView.Target.PAD_RIGHT,
                     { geometry = geometry.padRightBy(it) }, { "${geometry.padRightDp}dp" },
                     { geometry.padRightDp > KeyboardGeometry.PAD_MIN }, { geometry.padRightDp < KeyboardGeometry.PAD_MAX })
-                if (splitActive) {
-                    addLinkedStepper(context.getString(R.string.resize_gap), ResizeOverlayView.Target.KB_GAP,
-                        { geometry = geometry.gapWiderBy(it) },
-                        { if (!large && geometry.gapPct == 0) context.getString(R.string.resize_gap_off) else "${geometry.gapPct}%" },
-                        { geometry.gapPct > KeyboardGeometry.GAP_MIN }, { geometry.gapPct < KeyboardGeometry.GAP_MAX })
-                }
                 addLinkedStepper(context.getString(R.string.resize_space_row), ResizeOverlayView.Target.SPACE_HEIGHT,
                     { geometry = geometry.spaceRowBy(it) }, { "${geometry.spaceRowPct}%" },
                     { geometry.spaceRowPct > KeyboardGeometry.SPACE_ROW_MIN }, { geometry.spaceRowPct < KeyboardGeometry.SPACE_ROW_MAX })
-                addFontScaleSlider()
             },
             Page(R.string.resize_page_gap, R.string.resize_title_gap, R.string.resize_badge_12, R.string.resize_desc_gap, ResizeDiagram.Part.GAP) {
                 addStepper(R.string.resize_key_gap, { geometry = geometry.keyGapBy(it) }, { "${geometry.keyGapDp}dp" },
@@ -204,13 +199,22 @@ class ResizePane(
                     { geometry = geometry.hit3By(it) }, { signedDp(geometry.hit3Dp) },
                     { geometry.hit3Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit3Dp < KeyboardGeometry.HIT_MAX }, hitLine = 3)
             },
-            Page(R.string.resize_page_radius, R.string.resize_title_radius, R.string.resize_badge_radius, R.string.resize_desc_radius, ResizeDiagram.Part.GAP) {
-                addLinkedStepper("키 둥글기", ResizeOverlayView.Target.NONE,
-                    { Prefs.setKeyRadiusDp(context, Prefs.keyRadiusDp(context) + it) }, { "${Prefs.keyRadiusDp(context)}dp" },
-                    { Prefs.keyRadiusDp(context) > Prefs.KEY_RADIUS_MIN }, { Prefs.keyRadiusDp(context) < Prefs.KEY_RADIUS_MAX })
-                addLinkedStepper("배경 둥글기", ResizeOverlayView.Target.NONE,
-                    { Prefs.setBgRadiusDp(context, Prefs.bgRadiusDp(context) + it) }, { "${Prefs.bgRadiusDp(context)}dp" },
-                    { Prefs.bgRadiusDp(context) > Prefs.KEY_RADIUS_MIN }, { Prefs.bgRadiusDp(context) < Prefs.KEY_RADIUS_MAX })
+            Page(R.string.resize_page_split, R.string.resize_title_split, R.string.resize_badge_split, R.string.resize_desc_split, ResizeDiagram.Part.SIZE) {
+                addSplitSwitch(R.id.switchSplit, R.string.split_switch, Prefs.splitOnLargeScreen(context)) { Prefs.setSplitOnLargeScreen(context, it) }
+                addSplitSwitch(R.id.switchSplitDup, R.string.split_dup_switch, Prefs.splitDuplicateKeys(context)) { Prefs.setSplitDuplicateKeys(context, it) }
+                if (splitActive) {
+                    addLinkedStepper(context.getString(R.string.resize_gap), ResizeOverlayView.Target.KB_GAP,
+                        { geometry = geometry.gapWiderBy(it) },
+                        { if (!large && geometry.gapPct == 0) context.getString(R.string.resize_gap_off) else "${geometry.gapPct}%" },
+                        { geometry.gapPct > KeyboardGeometry.GAP_MIN }, { geometry.gapPct < KeyboardGeometry.GAP_MAX })
+                }
+                // 지금 화면에서 간격 조절이 왜 보이거나 안 보이는지 알 수 있게 조절 항목 아래에 직접 적는다
+                root.findViewById<ViewGroup>(R.id.pageControls).addView(TextView(context).apply {
+                    setText(R.string.resize_note_split)
+                    textSize = 13f
+                    setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.text_secondary))
+                    setPadding(0, (8 * density).toInt(), 0, 0)
+                })
             },
         )
 
@@ -251,6 +255,7 @@ class ResizePane(
                 overlay.selectedHitLine = 1
                 ResizeOverlayView.Target.HIT_LINE
             }
+            4 -> ResizeOverlayView.Target.KB_GAP
             else -> ResizeOverlayView.Target.NONE
         }
         val page = pages[index]
@@ -325,82 +330,50 @@ class ResizePane(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
             ).also { it.bottomMargin = (4 * density).toInt() }
         }
-        val swLeft = MaterialSwitch(context).apply {
-            id = R.id.switchNumberLeft
-            text = "숫자 탭 분리"
-            isChecked = !Prefs.numberKeysLeft(context)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).also {
-                it.marginEnd = (8 * density).toInt()
+        val numberPos = android.widget.RadioGroup(context).apply {
+            id = R.id.radioNumberPos
+            orientation = android.widget.RadioGroup.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(context).apply { text = "숫자 위치"; textSize = 14f })
+            listOf(R.id.radioNumberLeft to "왼쪽", R.id.radioNumberTop to "위").forEach { (rid, label) ->
+                addView(com.google.android.material.radiobutton.MaterialRadioButton(context).apply { id = rid; text = label })
             }
-            setOnCheckedChangeListener { _, on ->
-                Prefs.setNumberKeysLeft(context, !on)
-                showPage(pageIndex)
+            check(if (Prefs.numberKeysLeft(context)) R.id.radioNumberLeft else R.id.radioNumberTop)
+            setOnCheckedChangeListener { _, checked ->
+                Prefs.setNumberKeysLeft(context, checked == R.id.radioNumberLeft)
+                // 선택 처리 중에 이 뷰를 지우지 않도록 다음 순서에 다시 그린다
+                post { showPage(pageIndex) }
             }
         }
         val swTab = MaterialSwitch(context).apply {
             id = R.id.switchFnTab
             setText(R.string.fn_tab_switch)
             isChecked = Prefs.fnTabEnabled(context)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnCheckedChangeListener { _, on ->
                 Prefs.setFnTabEnabled(context, on)
                 showPage(pageIndex)
             }
         }
-        row.addView(swLeft)
+        row.addView(numberPos)
         row.addView(swTab)
         container.addView(row)
     }
 
-    private fun addFontScaleSlider() {
-        val container = root.findViewById<ViewGroup>(R.id.pageControls)
-        val primaryText = androidx.core.content.ContextCompat.getColor(context, R.color.text_primary)
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).also { it.topMargin = (12 * density).toInt() }
-        }
-        val label = TextView(context).apply {
-            setText(R.string.font_scale_label)
-            textSize = 14f
-            setTextColor(primaryText)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        val valueTv = TextView(context).apply {
-            id = R.id.valueFontScale
-            textSize = 12f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            fontFeatureSettings = "tnum"
-            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.brand_on_container))
-            setBackgroundResource(R.drawable.bg_value_pill)
-            val hp = (10 * density).toInt()
-            val vp = (4 * density).toInt()
-            setPadding(hp, vp, hp, vp)
-            text = context.getString(R.string.font_scale_value, Prefs.fontScalePercent(context))
-        }
-        header.addView(label)
-        header.addView(valueTv)
-
-        val slider = Slider(context).apply {
-            id = R.id.sliderFontScale
-            valueFrom = Prefs.FONT_SCALE_MIN.toFloat()
-            valueTo = Prefs.FONT_SCALE_MAX.toFloat()
-            stepSize = 5f
-            value = Prefs.fontScalePercent(context).toFloat()
-            addOnChangeListener { _, v, fromUser ->
-                val pct = v.toInt()
-                valueTv.text = context.getString(R.string.font_scale_value, pct)
-                if (fromUser) {
-                    Prefs.setFontScalePercent(context, pct)
-                    refresh()
-                }
+    private fun addSplitSwitch(viewId: Int, label: Int, on: Boolean, save: (Boolean) -> Unit) {
+        val sw = MaterialSwitch(context).apply {
+            id = viewId
+            setText(label)
+            isChecked = on
+            setOnCheckedChangeListener { _, checked ->
+                save(checked)
+                // 선택 처리 중에 이 뷰를 지우지 않도록 다음 순서에 다시 그린다
+                post { refresh(); showPage(pageIndex) }
             }
         }
-        container.addView(header)
-        container.addView(slider)
+        root.findViewById<ViewGroup>(R.id.pageControls).addView(
+            sw, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -435,7 +408,10 @@ class ResizePane(
     }
 
     fun refresh() {
-        Prefs.setGeometry(context, large, geometry, landscape)
+        if (geometry != savedGeometry) {
+            Prefs.setGeometry(context, large, geometry, landscape)
+            savedGeometry = geometry
+        }
         splitActive = if (large) Prefs.splitOnLargeScreen(context) else landscape
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
         keyboard.theme = KeyboardTheme.current(context)
@@ -451,6 +427,7 @@ class ResizePane(
         keyboard.bgGlassStrength = Prefs.bgGlassStrengthPercent(context) / 100f
         keyboard.keyRadiusDp = Prefs.keyRadiusDp(context).toFloat()
         keyboard.bgRadiusDp = Prefs.bgRadiusDp(context).toFloat()
+        keyboard.splitDuplicate = Prefs.splitDuplicateKeys(context)
         keyboard.split = splitActive && (large || geometry.gapPct > 0)
         keyboard.frame = KeyboardFrame(
             geometry.padLeftDp, geometry.padTopDp, geometry.padRightDp, geometry.padBottomDp, geometry.keyGapDp,

@@ -128,12 +128,6 @@ class ResizeOverlayView(
                 canvas.drawLine(hr.left + d, hr.top + d, hr.right - d, hr.top + d, if (selectedTarget == Target.KB_HEIGHT) hiDashPaint else dashPaint)
                 val outTopX = hr.left + hr.width() * 0.18f
                 drawHandle(canvas, outTopX, hr.top + 2 * d, accent, selectedTarget == Target.KB_HEIGHT)
-                if (isSplitActive()) {
-                    val gx = hr.centerX()
-                    canvas.drawLine(gx, hr.top + 8 * d, gx, hr.bottom - 8 * d, if (selectedTarget == Target.KB_GAP) hiDashPaint else dashPaint)
-                    drawHandle(canvas, gx, hr.top + hr.height() * 0.25f, accent, selectedTarget == Target.KB_GAP, 7.5f)
-                }
-
                 val kr = keysRect(hr, g)
                 dashPaint.color = padAccent
                 canvas.drawRect(kr, dashPaint)
@@ -151,6 +145,14 @@ class ResizeOverlayView(
                     dashPaint.color = accent
                     canvas.drawLine(hr.left + 4 * d, sy, hr.right - 4 * d, sy, if (selectedTarget == Target.SPACE_HEIGHT) hiDashPaint else dashPaint)
                     drawHandle(canvas, hr.centerX(), sy, accent, selectedTarget == Target.SPACE_HEIGHT)
+                }
+            }
+            4 -> {
+                if (isSplitActive()) {
+                    val gx = hr.centerX()
+                    dashPaint.color = accent
+                    canvas.drawLine(gx, hr.top + 8 * d, gx, hr.bottom - 8 * d, if (selectedTarget == Target.KB_GAP) hiDashPaint else dashPaint)
+                    drawHandle(canvas, gx, hr.top + hr.height() * 0.25f, accent, selectedTarget == Target.KB_GAP, 7.5f)
                 }
             }
             2 -> {
@@ -191,7 +193,7 @@ class ResizeOverlayView(
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (activePage !in setOf(0, 2, 3)) return false
+        if (activePage !in setOf(0, 2, 3, 4)) return false
         val hr = hostRect()
         val g = getGeometry()
         when (e.actionMasked) {
@@ -209,7 +211,6 @@ class ResizeOverlayView(
                         val outTopX = hr.left + hr.width() * 0.18f
                         val sy = hr.top + keyboard.spaceRowTopPx()
                         dragTarget = when {
-                            isSplitActive() && near(e.x, e.y, hr.centerX(), hr.top + hr.height() * 0.25f, 24f) -> Target.KB_GAP
                             near(e.x, e.y, outTopX, hr.top, 26f) || (abs(e.y - hr.top) <= 14 * d && e.x < kr.centerX() - 28 * d) -> Target.KB_HEIGHT
                             near(e.x, e.y, kr.left, kr.centerY(), 24f) || (abs(e.x - kr.left) <= 14 * d && e.y in kr.top..kr.bottom) -> Target.PAD_LEFT
                             near(e.x, e.y, kr.right, kr.centerY(), 24f) || (abs(e.x - kr.right) <= 14 * d && e.y in kr.top..kr.bottom) -> Target.PAD_RIGHT
@@ -218,6 +219,9 @@ class ResizeOverlayView(
                             sy > hr.top && (near(e.x, e.y, hr.centerX(), sy, 24f) || (abs(e.y - sy) <= 14 * d && e.x in hr.left..hr.right)) -> Target.SPACE_HEIGHT
                             else -> Target.NONE
                         }
+                    }
+                    4 -> {
+                        if (isSplitActive() && near(e.x, e.y, hr.centerX(), hr.top + hr.height() * 0.25f, 24f)) dragTarget = Target.KB_GAP
                     }
                     2 -> {
                         val sx = hr.left + keyboard.stripRightPx()
