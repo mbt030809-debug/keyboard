@@ -27,6 +27,21 @@ jobs:
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 
+      # 서명 키는 저장소에 없다. Secrets에서 꺼내 러너의 임시 폴더에만 만든다
+      - name: Prepare signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.MBT_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.MBT_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secrets MBT_KEYSTORE_B64 / MBT_KEYSTORE_PASSWORD 가 없습니다"; exit 1
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/mbt-release.p12"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=mbtkeyboard\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/mbt-release.p12" "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" > "$RUNNER_TEMP/signing.properties"
+          echo "MBT_SIGNING=$RUNNER_TEMP/signing.properties" >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
