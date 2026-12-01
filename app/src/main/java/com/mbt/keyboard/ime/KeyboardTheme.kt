@@ -150,13 +150,70 @@ data class KeyboardTheme(
             special = make(specialKey, k.coerceAtLeast(0f))
             if (spaceKey != 0) space = make(spaceKey, k.coerceAtLeast(0f))
         }
-        if (frost) return copy(specialKey = special, spaceKey = space)
+        if (frost) return copy(specialKey = special, spaceKey = space).ranked()
         // 일반 테마: 키가 배경보다 밝으면 배경을 어둡게, 어두우면 배경을 밝게 (글자 키 색은 그대로라 글자 대비 유지)
         val bgToWhite = keyL < bgL
         fun bgShade(c: Int) = if (c == 0) 0 else shade(c, bgToWhite, KEY_CONTRAST * 0.8f)
         return copy(
             specialKey = special, spaceKey = space,
             background = bgShade(background), backgroundMid = bgShade(backgroundMid), backgroundEnd = bgShade(backgroundEnd),
+        ).ranked()
+    }
+
+    /**
+     * 모든 테마의 어둡기 순서를 맞춘다: 숫자 키(가장 어두움) → 엔터 → 쉬프트 등 기능키.
+     * 각 키의 색 계열·투명도는 두고 명도만 옮긴다. 숫자 키는 셋 중 원래 가장 어둡던 밝기를 써서 글자 대비를 지키고,
+     * 거기서 위로 CIE L* [RANK_MIN_SPAN] 이상 벌려 세 색이 구분되게 한다.
+     */
+    private fun ranked(): KeyboardTheme {
+        // 배경 위에 얹어 보이는 색의 밝기 (CIE L*, 배경 색들의 평균)
+        fun seen(c: Int): Double = backgroundStops.map { stop ->
+            val a = ((c ushr 24) and 0xFF) / 255.0
+            fun lin(sh: Int): Double {
+                val x = (((c shr sh) and 0xFF) * a + ((stop shr sh) and 0xFF) * (1 - a)) / 255.0
+                return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
+            }
+            val y = 0.2126 * lin(16) + 0.7152 * lin(8) + 0.0722 * lin(0)
+            if (y > 0.008856) 116 * Math.cbrt(y) - 16 else 903.3 * y
+        }.average()
+        // [c]를 흰색이나 검은색 쪽으로 섞어 보이는 밝기를 [target]에 맞춘다
+        fun toLightness(c: Int, target: Double): Int {
+            val end = if (target > seen(c)) 255 else 0
+            fun mix(f: Float): Int {
+                fun ch(sh: Int) = (((c shr sh) and 0xFF) * (1f - f) + end * f + 0.5f).toInt()
+                return (c and 0xFF000000.toInt()) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+            }
+            var lo = 0f
+            var hi = 1f
+            repeat(12) {
+                val m = (lo + hi) / 2f
+                if ((seen(mix(m)) < target) == (end == 255)) lo = m else hi = m
+            }
+            return mix(hi)
+        }
+        // 밝기(L*) ↔ 상대 휘도
+        fun toY(l: Double) = if (l > 8) Math.pow((l + 16) / 116, 3.0) else l / 903.3
+        fun toL(y: Double) = if (y > 0.008856) 116 * Math.cbrt(y) - 16 else 903.3 * y
+        val now = listOf(numberKey, enterKey, specialKey).map { seen(it) }
+        val span = (now.max() - now.min()).coerceIn(RANK_MIN_SPAN, RANK_MAX_SPAN)
+        var dark = now.min()
+        var top = dark + span
+        var letter = key
+        val darkKeys = seen(text) > seen(key)
+        if (darkKeys) {
+            // 어두운 테마: 쉬프트 위에 글자 키가 구분되게, 필요하면 글자 키를 조금 밝힌다
+            val need = toL((toY(top) + 0.05) * RANK_LETTER_GAP - 0.05)
+            if (seen(letter) < need) letter = toLightness(letter, need)
+        } else {
+            // 밝은 테마: 쉬프트가 글자 키에 묻히지 않게 위를 막고, 좁아지면 아래를 조금 내린다
+            top = minOf(top, toL((toY(seen(key)) + 0.05) / RANK_LETTER_GAP - 0.05))
+            dark = minOf(dark, top - RANK_FLOOR_SPAN)
+        }
+        return copy(
+            key = letter,
+            numberKeyGlass = toLightness(numberKey, dark),
+            enterKeyGlass = toLightness(enterKey, (dark + top) / 2),
+            specialKey = toLightness(specialKey, top),
         )
     }
 
@@ -169,6 +226,16 @@ data class KeyboardTheme(
 
         /** 어두운 키(명도 낮음)용 */
         const val KEY_CONTRAST_DARK = 0.32f
+
+        /** [ranked]: 숫자 키와 기능키 사이에 두는 최소 밝기 차 (CIE L*) */
+        const val RANK_MIN_SPAN = 12.0
+        const val RANK_MAX_SPAN = 20.0
+
+        /** [ranked]: 위가 막혀 좁아질 때도 지키는 밝기 차 (CIE L*) */
+        const val RANK_FLOOR_SPAN = 10.0
+
+        /** [ranked]: 글자 키와 쉬프트 키의 최소 대비 */
+        const val RANK_LETTER_GAP = 1.32
 
         /** 숫자 키를 글자 키보다 얼마나 어둡게 할지 (0~1) */
         const val NUMBER_KEY_DARKEN = 0.20f

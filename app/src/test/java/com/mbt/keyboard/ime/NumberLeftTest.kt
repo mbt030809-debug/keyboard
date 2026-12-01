@@ -294,6 +294,33 @@ class NumberKeyShadeTest {
         }
     }
 
+    @Test fun numberThenEnterThenShiftGetLighterInEveryTheme() {
+        fun lum(c: Int, bg: Int): Double {
+            val a = (c ushr 24) / 255.0
+            fun ch(sh: Int): Double {
+                val x = (((c shr sh) and 0xFF) * a + ((bg shr sh) and 0xFF) * (1 - a)) / 255.0
+                return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * ch(16) + 0.7152 * ch(8) + 0.0722 * ch(0)
+        }
+        val themes = KeyboardThemes.all.map { it.id to it.theme } + listOf("LIGHT" to KeyboardTheme.LIGHT, "DARK" to KeyboardTheme.DARK)
+        themes.forEach { (id, t) ->
+            t.backgroundStops.forEach { bg ->
+                val n = lum(t.numberKey, bg)
+                val e = lum(t.enterKey, bg)
+                val s = lum(t.specialKey, bg)
+                assertTrue("$id 숫자 $n < 엔터 $e < 쉬프트 $s", n < e && e < s)
+                assertTrue("$id 쉬프트는 글자 키보다 어둡다", s < lum(t.key, bg))
+                val text = lum(t.text, bg)
+                listOf(t.numberKey, t.enterKey, t.specialKey).forEach { c ->
+                    val k = lum(c, bg)
+                    val ratio = (maxOf(text, k) + 0.05) / (minOf(text, k) + 0.05)
+                    assertTrue("$id 글자 대비 $ratio", ratio >= 4.4)
+                }
+            }
+        }
+    }
+
     @Test fun glassThemesTintTheNumberAndEnterKeysAsTranslucentColouredGlass() {
         fun over(fg: Int, bg: Int): Int {
             val a = ((fg ushr 24) and 0xFF) / 255f
