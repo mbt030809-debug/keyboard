@@ -1859,10 +1859,11 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val bottom = (if (fullHeight) h else (sideBottomInner + bottomRowTopInner!!) / 2f).coerceIn(0f, h)
         if (right <= 1f || bottom <= 1f) return
 
-        glassPath.rewind()
-        glassPath.addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(rPlate, rPlate, rPlate, rPlate, 0f, 0f, 0f, 0f), Path.Direction.CW)
+        val rShade = min(rPlate, min(right, bottom) / 2f)
+        keyPath.rewind()
+        keyPath.addRoundRect(RectF(0f, 0f, right, bottom), rShade, rShade, Path.Direction.CW)
         canvas.save()
-        canvas.clipPath(glassPath)
+        canvas.clipPath(keyPath)
 
         val layer = if (!fullHeight) canvas.saveLayer(0f, 0f, right, bottom, null) else -1
         val aMid = (alpha * 0.88f + 0.5f).toInt().coerceIn(0, 255)
@@ -1952,8 +1953,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 else -> theme.key
             }
             paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(idleColor, theme.keyPressed, easeOut(pressT)) else idleColor)
-            // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다
-            val r = if (pressT > 0.001f) RectF(cell.inner).apply {
+            // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다 (쉬프트는 크기 유지)
+            val r = if (pressT > 0.001f && key.type != KeyType.SHIFT) RectF(cell.inner).apply {
                 val k = PRESS_SCALE_INSET * easeOut(pressT)
                 inset(cell.inner.width() * k, cell.inner.height() * k)
             } else cell.inner
