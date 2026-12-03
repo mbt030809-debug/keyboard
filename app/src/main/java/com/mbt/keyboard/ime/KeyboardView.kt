@@ -1840,6 +1840,35 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
     }
 
+    /** 왼쪽 숫자 띠(1~0) 뒷배경에 음영 영역을 그려 문자 키 영역과 시각적으로 구분한다 */
+    private fun drawLeftNumberStripShade(canvas: Canvas) {
+        val alpha = (leftNumberDarkStrength.coerceIn(0f, 1f) * 175f + 0.5f).toInt().coerceIn(0, 175)
+        if (alpha <= 0) return
+        val w = width.toFloat(); val h = height.toFloat()
+        val rPlate = plateRadiusFor(w, h, theme.frost || bgGlassOn || keyGlassOn)
+        val extraGap = ((frame.numberGapDp - frame.keyGapDp) * density).coerceAtLeast(0f)
+        val right = (stripRightPx() + extraGap / 2f).coerceIn(0f, w)
+        val fullHeight = fnTab || sideBottomPx >= h - padB - 1f
+        val bottom = if (fullHeight) h else (sideBottomPx + frame.rowGapDp * density / 2f).coerceIn(0f, h)
+        if (right <= 0f || bottom <= 0f) return
+
+        val cornerBR = if (fullHeight) 0f else min(12f * density, min(right, bottom) / 3f)
+        glassPath.rewind()
+        glassPath.addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(rPlate, rPlate, rPlate, rPlate, 0f, 0f, 0f, 0f), Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(glassPath)
+        keyPath.rewind()
+        keyPath.addRoundRect(
+            RectF(0f, 0f, right, bottom),
+            floatArrayOf(0f, 0f, 0f, 0f, cornerBR, cornerBR, 0f, 0f),
+            Path.Direction.CW,
+        )
+        bgPaint.shader = null
+        bgPaint.color = (alpha shl 24)
+        canvas.drawPath(keyPath, bgPaint)
+        canvas.restore()
+    }
+
     private fun drawBackground(canvas: Canvas) {
         if (bgGlassOn) { drawFrostPlate(canvas); return }
         val w = width.toFloat(); val h = height.toFloat()
@@ -1864,6 +1893,9 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     override fun onDraw(canvas: Canvas) {
         if (bgGlassOn || keyGlassOn) ensureFrostBitmaps()
         drawBackground(canvas)
+        if (leftNumberDarkStrength > 0.001f && hasSideStrip && sideCells.isNotEmpty()) {
+            drawLeftNumberStripShade(canvas)
+        }
         val gap = 3 * density
         if (showHitZones) drawHitZones(canvas)
         // 눌림 애니메이션: 누를 때 빠르게(≈70ms), 뗄 때 조금 느리게(≈130ms) 움직여 어색하지 않게 한다
@@ -1894,13 +1926,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 isSpecial || cell.duplicate -> theme.specialKey
                 else -> theme.key
             }
-            val darkenedIdle = if (leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key)) {
-                val darkTarget = idleColor and 0xFF000000.toInt()
-                lerpColor(idleColor, darkTarget, leftNumberDarkStrength.coerceIn(0f, 1f) * 0.72f)
-            } else {
-                idleColor
-            }
-            paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(darkenedIdle, theme.keyPressed, easeOut(pressT)) else darkenedIdle)
+            paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(idleColor, theme.keyPressed, easeOut(pressT)) else idleColor)
             // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다
             val r = if (pressT > 0.001f) RectF(cell.inner).apply {
                 val k = PRESS_SCALE_INSET * easeOut(pressT)
@@ -1917,15 +1943,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 paint.color = keep
             }
             if (!useFrostKey) canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
-            if (leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key)) {
-                val scrimA = (leftNumberDarkStrength.coerceIn(0f, 1f) * 210f + 0.5f).toInt().coerceIn(0, 210)
-                if (scrimA > 0) {
-                    val keep = paint.color
-                    paint.color = (scrimA shl 24)
-                    canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
-                    paint.color = keep
-                }
-            }
             if (theme.keyBorder != 0 && !useFrostKey) {
                 borderPaint.strokeWidth = density
                 borderPaint.color = theme.keyBorder
@@ -1943,13 +1960,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 else -> key.labelFor(shiftState != ShiftState.OFF)
             }
             if (label.isEmpty()) continue
-            paint.color = when {
-                key.type == KeyType.VOICE && voiceListening -> theme.onAccent
-                leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key) &&
-                    (leftNumberDarkStrength >= 0.35f || android.graphics.Color.luminance(darkenedIdle) < 0.25f) &&
-                    android.graphics.Color.luminance(theme.text) < 0.35f -> 0xFFF4F7FF.toInt()
-                else -> theme.text
-            }
+            paint.color = if (key.type == KeyType.VOICE && voiceListening) theme.onAccent else theme.text
             val size = when {
                 key.type == KeyType.SPACE -> 0.26f
                 key.type in TOOLBAR_ACTION_TYPES -> 0.34f

@@ -386,7 +386,7 @@ class NumberKeyShadeTest {
         assertEquals(v.theme.key, colorOf(v, "5"))
     }
 
-    @Test fun leftNumberDarkStrengthDarkensLeftStripDigitsProportionally() {
+    @Test fun leftNumberDarkStrengthShadesLeftStripBackdropOnly() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         assertEquals(0, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
         com.mbt.keyboard.settings.Prefs.setLeftNumberDarkPercent(ctx, 50)
@@ -394,16 +394,27 @@ class NumberKeyShadeTest {
         com.mbt.keyboard.settings.Prefs.setLeftNumberDarkPercent(ctx, 150)
         assertEquals(100, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
 
+        fun shadeAlphas(v: KeyboardView): List<Int> {
+            val alphas = ArrayList<Int>()
+            v.draw(object : android.graphics.Canvas() {
+                override fun drawPath(path: android.graphics.Path, paint: android.graphics.Paint) {
+                    if (paint.shader == null && (paint.color and 0x00FFFFFF) == 0 && ((paint.color ushr 24) and 0xFF) > 0) {
+                        alphas += (paint.color ushr 24) and 0xFF
+                    }
+                }
+            })
+            return alphas
+        }
+
         val base = viewFor(Layouts.english, true)
         val mid = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 0.5f }
         val max = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 1.0f }
 
-        val dBase = colorOf(base, "1")
-        val dMid = colorOf(mid, "1")
-        val dMax = colorOf(max, "1")
-        assertTrue("50% 강도에서 좌측 숫자키가 더 어두워짐", lum(dMid) < lum(dBase))
-        assertTrue("100% 강도에서 50%보다 더 어두워짐", lum(dMax) < lum(dMid))
-        assertEquals("알파값 유지", (dBase ushr 24) and 0xFF, (dMax ushr 24) and 0xFF)
+        assertTrue("0%에서는 음영 없음", shadeAlphas(base).isEmpty())
+        val aMid = shadeAlphas(mid).single()
+        val aMax = shadeAlphas(max).single()
+        assertTrue("100%가 50%보다 음영이 진함 ($aMid < $aMax)", aMid < aMax)
+        assertEquals("숫자 키캡 자체 색은 유지", colorOf(base, "1"), colorOf(max, "1"))
         assertEquals("글자 키 색은 유지", colorOf(base, "q"), colorOf(max, "q"))
     }
 }
