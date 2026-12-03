@@ -1865,33 +1865,18 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.save()
         canvas.clipPath(keyPath)
 
-        val layer = if (!fullHeight) canvas.saveLayer(0f, 0f, right, bottom, null) else -1
-        val aMid = (alpha * 0.88f + 0.5f).toInt().coerceIn(0, 255)
-        val aSoft = (alpha * 0.42f + 0.5f).toInt().coerceIn(0, 255)
-        val fadeStart = (sideRightInner / right).coerceIn(0.65f, 0.90f)
-        val fadeMid = (fadeStart + (1f - fadeStart) * 0.55f).coerceIn(fadeStart + 0.01f, 0.98f)
+        // 좌상단→우하단 은은한 그라데이션 (끝에서도 65% 농도를 유지해 4방향 둥근 모서리가 또렷하게 보이도록)
+        val aMid = (alpha * 0.85f + 0.5f).toInt().coerceIn(0, 255)
+        val aEdge = (alpha * 0.65f + 0.5f).toInt().coerceIn(0, 255)
         bgPaint.color = 0xFFFFFFFF.toInt()
         bgPaint.shader = LinearGradient(
-            0f, 0f, right, 0f,
-            intArrayOf(alpha shl 24, aMid shl 24, aSoft shl 24, 0x00000000),
-            floatArrayOf(0f, fadeStart, fadeMid, 1f),
+            0f, 0f, right, bottom,
+            intArrayOf(alpha shl 24, aMid shl 24, aEdge shl 24),
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(0f, 0f, right, bottom, bgPaint)
         bgPaint.shader = null
-
-        if (!fullHeight && layer >= 0) {
-            val yFadeStart = (sideBottomInner / bottom).coerceIn(0.70f, 0.95f)
-            fadeMaskPaint.shader = LinearGradient(
-                0f, 0f, 0f, bottom,
-                intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
-                floatArrayOf(0f, yFadeStart, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(0f, 0f, right, bottom, fadeMaskPaint)
-            fadeMaskPaint.shader = null
-            canvas.restoreToCount(layer)
-        }
         canvas.restore()
     }
 
@@ -2007,6 +1992,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 drawEmojiIcon(canvas, r, paint.textSize, paint.color)
             } else if (key.type == KeyType.VOICE) {
                 drawMicIcon(canvas, r, paint.textSize, paint.color)
+            } else if (key.type == KeyType.SHIFT) {
+                drawShiftIcon(canvas, r, paint.textSize, paint.color, shiftState == ShiftState.LOCK)
             } else {
                 drawCentered(canvas, label, r)
             }
@@ -2149,6 +2136,47 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     /** 이모티콘 아이콘과 동일한 단색 선형 스타일의 마이크 아이콘 */
+    /** 쉬프트·고정(Caps Lock) 아이콘을 동일 크기의 벡터 화살표로 그린다 (폰트별 ⇪ 축소 현상 방지) */
+    private fun drawShiftIcon(canvas: Canvas, r: RectF, sizePx: Float, color: Int, locked: Boolean) {
+        val rad = (sizePx * 0.44f).coerceAtLeast(4.5f * density)
+        val cx = r.centerX()
+        val cy = r.centerY() - if (locked) rad * 0.12f else 0f
+        val keepStyle = paint.style
+        val keepStroke = paint.strokeWidth
+        val keepCap = paint.strokeCap
+        val keepJoin = paint.strokeJoin
+        paint.color = color
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = (rad * 0.16f).coerceAtLeast(1.35f * density)
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeJoin = Paint.Join.ROUND
+
+        val topY = cy - rad * 0.86f
+        val wingY = cy + rad * 0.04f
+        val baseY = cy + rad * 0.72f
+        val wingX = rad * 0.82f
+        val stemX = rad * 0.34f
+        keyPath.rewind()
+        keyPath.moveTo(cx, topY)
+        keyPath.lineTo(cx + wingX, wingY)
+        keyPath.lineTo(cx + stemX, wingY)
+        keyPath.lineTo(cx + stemX, baseY)
+        keyPath.lineTo(cx - stemX, baseY)
+        keyPath.lineTo(cx - stemX, wingY)
+        keyPath.lineTo(cx - wingX, wingY)
+        keyPath.close()
+        canvas.drawPath(keyPath, paint)
+
+        if (locked) {
+            val barY = baseY + rad * 0.34f
+            canvas.drawLine(cx - stemX * 1.15f, barY, cx + stemX * 1.15f, barY, paint)
+        }
+        paint.style = keepStyle
+        paint.strokeWidth = keepStroke
+        paint.strokeCap = keepCap
+        paint.strokeJoin = keepJoin
+    }
+
     private fun drawMicIcon(canvas: Canvas, r: RectF, sizePx: Float, color: Int) {
         val rad = (sizePx * 0.52f).coerceAtLeast(4f * density)
         val cx = r.centerX()
