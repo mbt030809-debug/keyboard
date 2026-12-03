@@ -416,6 +416,7 @@ class ResizePane(
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
         keyboard.theme = KeyboardTheme.current(context)
         keyboard.numberLeft = Prefs.numberKeysLeft(context)
+        keyboard.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(context) / 100f
         keyboard.keyboardLayout = Layouts.byId(Prefs.koreanLayout(context))
         keyboard.fontScale = Prefs.fontScalePercent(context) / 100f
         keyboard.heightScale = geometry.heightScale

@@ -184,6 +184,15 @@ class SettingsActivity : AppCompatActivity() {
             if (fromUser) Prefs.setBgGlassStrengthPercent(this, value.toInt())
         }
 
+        val sliderLeftNumDark = findViewById<Slider>(R.id.sliderLeftNumberDark)
+        val valueLeftNumDark = findViewById<TextView>(R.id.valueLeftNumberDark)
+        sliderLeftNumDark.value = Prefs.leftNumberDarkPercent(this).toFloat()
+        valueLeftNumDark.text = strengthText(Prefs.leftNumberDarkPercent(this))
+        sliderLeftNumDark.addOnChangeListener { _, value, fromUser ->
+            valueLeftNumDark.text = strengthText(value.toInt())
+            if (fromUser) Prefs.setLeftNumberDarkPercent(this, value.toInt())
+        }
+
         val glassChips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.glassTypeChips)
         // 순서 = 저장 값 (0 맑은 유리 … 4 무광, 5 없음)
         val glassChipIds = listOf(R.id.chipGlassNormal, R.id.chipGlassBlur, R.id.chipGlassReed, R.id.chipGlass3d, R.id.chipGlassMatte, R.id.chipGlassNone)

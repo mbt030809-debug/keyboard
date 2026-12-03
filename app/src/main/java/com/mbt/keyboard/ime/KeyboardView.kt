@@ -929,6 +929,10 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     var keyOpacity: Float = 1f
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** 숫자 키가 왼쪽 세로 띠에 있을 때 숫자 키 배경을 추가로 어둡게 하는 강도 (0f ~ 1f) */
+    var leftNumberDarkStrength: Float = 0f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** 모든 테마의 키보드 배경 판 불투명도 비율 (0f ~ 1f) */
     var bgOpacity: Float = 1f
         set(v) { if (field != v) { field = v; invalidate() } }
@@ -1890,7 +1894,13 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 isSpecial || cell.duplicate -> theme.specialKey
                 else -> theme.key
             }
-            paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(idleColor, theme.keyPressed, easeOut(pressT)) else idleColor)
+            val darkenedIdle = if (leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key)) {
+                val darkTarget = idleColor and 0xFF000000.toInt()
+                lerpColor(idleColor, darkTarget, leftNumberDarkStrength.coerceIn(0f, 1f) * 0.72f)
+            } else {
+                idleColor
+            }
+            paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(darkenedIdle, theme.keyPressed, easeOut(pressT)) else darkenedIdle)
             // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다
             val r = if (pressT > 0.001f) RectF(cell.inner).apply {
                 val k = PRESS_SCALE_INSET * easeOut(pressT)
@@ -1924,7 +1934,13 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 else -> key.labelFor(shiftState != ShiftState.OFF)
             }
             if (label.isEmpty()) continue
-            paint.color = if (key.type == KeyType.VOICE && voiceListening) theme.onAccent else theme.text
+            paint.color = when {
+                key.type == KeyType.VOICE && voiceListening -> theme.onAccent
+                leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key) &&
+                    android.graphics.Color.luminance(darkenedIdle) < 0.25f &&
+                    android.graphics.Color.luminance(theme.text) < 0.35f -> 0xFFF4F7FF.toInt()
+                else -> theme.text
+            }
             val size = when {
                 key.type == KeyType.SPACE -> 0.26f
                 key.type in TOOLBAR_ACTION_TYPES -> 0.34f

@@ -1267,6 +1267,35 @@
                             android:stepSize="5"
                             android:valueFrom="10"
                             android:valueTo="100" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="8dp"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                style="@style/Widget.Mbt.RowLabel"
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:text="좌측 숫자키 배경 어둡게" />
+
+                            <TextView
+                                android:id="@+id/valueLeftNumberDark"
+                                style="@style/Widget.Mbt.KeycapValue"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+
+                        <com.google.android.material.slider.Slider
+                            android:id="@+id/sliderLeftNumberDark"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:stepSize="5"
+                            android:valueFrom="0"
+                            android:valueTo="100" />
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
             </LinearLayout>

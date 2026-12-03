@@ -385,4 +385,25 @@ class NumberKeyShadeTest {
         val v = viewFor(Layouts.numberPad, false)
         assertEquals(v.theme.key, colorOf(v, "5"))
     }
+
+    @Test fun leftNumberDarkStrengthDarkensLeftStripDigitsProportionally() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(0, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
+        com.mbt.keyboard.settings.Prefs.setLeftNumberDarkPercent(ctx, 50)
+        assertEquals(50, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
+        com.mbt.keyboard.settings.Prefs.setLeftNumberDarkPercent(ctx, 150)
+        assertEquals(100, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
+
+        val base = viewFor(Layouts.english, true)
+        val mid = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 0.5f }
+        val max = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 1.0f }
+
+        val dBase = colorOf(base, "1")
+        val dMid = colorOf(mid, "1")
+        val dMax = colorOf(max, "1")
+        assertTrue("50% 강도에서 좌측 숫자키가 더 어두워짐", lum(dMid) < lum(dBase))
+        assertTrue("100% 강도에서 50%보다 더 어두워짐", lum(dMax) < lum(dMid))
+        assertEquals("알파값 유지", (dBase ushr 24) and 0xFF, (dMax ushr 24) and 0xFF)
+        assertEquals("글자 키 색은 유지", colorOf(base, "q"), colorOf(max, "q"))
+    }
 }

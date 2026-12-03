@@ -407,4 +407,14 @@ fun setBgGlassStrengthPercent(context: Context, pct: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
     .putInt(KEY_BG_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
 
+const val KEY_LEFT_NUMBER_DARK_PCT = "left_number_dark_pct"
+
+fun leftNumberDarkPercent(context: Context): Int =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_LEFT_NUMBER_DARK_PCT, 0)
+        .coerceIn(0, 100)
+
+fun setLeftNumberDarkPercent(context: Context, pct: Int) =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        .putInt(KEY_LEFT_NUMBER_DARK_PCT, pct.coerceIn(0, 100)).apply()
+
 }
