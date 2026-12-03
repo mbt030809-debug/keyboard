@@ -394,26 +394,26 @@ class NumberKeyShadeTest {
         com.mbt.keyboard.settings.Prefs.setLeftNumberDarkPercent(ctx, 150)
         assertEquals(100, com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx))
 
-        fun shadeAlphas(v: KeyboardView): List<Int> {
-            val alphas = ArrayList<Int>()
+        fun shadeRects(v: KeyboardView): List<android.graphics.RectF> {
+            val rects = ArrayList<android.graphics.RectF>()
             v.draw(object : android.graphics.Canvas() {
-                override fun drawPath(path: android.graphics.Path, paint: android.graphics.Paint) {
-                    if (paint.shader == null && (paint.color and 0x00FFFFFF) == 0 && ((paint.color ushr 24) and 0xFF) > 0) {
-                        alphas += (paint.color ushr 24) and 0xFF
+                override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: android.graphics.Paint) {
+                    if (paint.shader is android.graphics.LinearGradient && paint.xfermode == null && left == 0f && top == 0f && right < v.width) {
+                        rects += android.graphics.RectF(left, top, right, bottom)
                     }
                 }
             })
-            return alphas
+            return rects
         }
 
         val base = viewFor(Layouts.english, true)
-        val mid = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 0.5f }
         val max = viewFor(Layouts.english, true).apply { leftNumberDarkStrength = 1.0f }
 
-        assertTrue("0%에서는 음영 없음", shadeAlphas(base).isEmpty())
-        val aMid = shadeAlphas(mid).single()
-        val aMax = shadeAlphas(max).single()
-        assertTrue("100%가 50%보다 음영이 진함 ($aMid < $aMax)", aMid < aMax)
+        assertTrue("0%에서는 음영 없음", shadeRects(base).isEmpty())
+        val shade = shadeRects(max).single()
+        val digitRight = max.keyInnerRects().filter { it.first.label in listOf("6", "7", "8", "9", "0") }.maxOf { it.second.right }
+        val letterLeft = max.keyInnerRects().first { it.first.label == "q" }.second.left
+        assertEquals("우측 경계가 옆 키와의 여백 중간과 일치", (digitRight + letterLeft) / 2f, shade.right, 0.5f)
         assertEquals("숫자 키캡 자체 색은 유지", colorOf(base, "1"), colorOf(max, "1"))
         assertEquals("글자 키 색은 유지", colorOf(base, "q"), colorOf(max, "q"))
     }

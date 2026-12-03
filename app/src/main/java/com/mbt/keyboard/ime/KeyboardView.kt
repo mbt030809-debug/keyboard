@@ -1840,32 +1840,57 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
     }
 
-    /** 왼쪽 숫자 띠(1~0) 뒷배경에 음영 영역을 그려 문자 키 영역과 시각적으로 구분한다 */
+    /** 왼쪽 숫자 띠(1~0) 뒷배경에 옆·아래 키와의 여백 중간까지 부드럽게 번지는 그라데이션 음영을 그린다 */
     private fun drawLeftNumberStripShade(canvas: Canvas) {
-        val alpha = (leftNumberDarkStrength.coerceIn(0f, 1f) * 175f + 0.5f).toInt().coerceIn(0, 175)
+        val alpha = (leftNumberDarkStrength.coerceIn(0f, 1f) * 185f + 0.5f).toInt().coerceIn(0, 185)
         if (alpha <= 0) return
         val w = width.toFloat(); val h = height.toFloat()
         val rPlate = plateRadiusFor(w, h, theme.frost || bgGlassOn || keyGlassOn)
-        val extraGap = ((frame.numberGapDp - frame.keyGapDp) * density).coerceAtLeast(0f)
-        val right = (stripRightPx() + extraGap / 2f).coerceIn(0f, w)
-        val fullHeight = fnTab || sideBottomPx >= h - padB - 1f
-        val bottom = if (fullHeight) h else (sideBottomPx + frame.rowGapDp * density / 2f).coerceIn(0f, h)
-        if (right <= 0f || bottom <= 0f) return
+        val sideRightInner = sideCells.maxOf { it.inner.right }
+        val letterLeftInner = rowCells.firstOrNull()?.firstOrNull()?.inner?.left
+        val right = (if (letterLeftInner != null && letterLeftInner > sideRightInner) {
+            (sideRightInner + letterLeftInner) / 2f
+        } else {
+            stripRightPx()
+        }).coerceIn(0f, w)
+        val sideBottomInner = sideCells.maxOf { it.inner.bottom }
+        val bottomRowTopInner = rowCells.lastOrNull()?.firstOrNull()?.inner?.top
+        val fullHeight = fnTab || bottomRowTopInner == null || bottomRowTopInner <= sideBottomInner
+        val bottom = (if (fullHeight) h else (sideBottomInner + bottomRowTopInner!!) / 2f).coerceIn(0f, h)
+        if (right <= 1f || bottom <= 1f) return
 
-        val cornerBR = if (fullHeight) 0f else min(12f * density, min(right, bottom) / 3f)
         glassPath.rewind()
         glassPath.addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(rPlate, rPlate, rPlate, rPlate, 0f, 0f, 0f, 0f), Path.Direction.CW)
         canvas.save()
         canvas.clipPath(glassPath)
-        keyPath.rewind()
-        keyPath.addRoundRect(
-            RectF(0f, 0f, right, bottom),
-            floatArrayOf(0f, 0f, 0f, 0f, cornerBR, cornerBR, 0f, 0f),
-            Path.Direction.CW,
+
+        val layer = if (!fullHeight) canvas.saveLayer(0f, 0f, right, bottom, null) else -1
+        val aMid = (alpha * 0.88f + 0.5f).toInt().coerceIn(0, 255)
+        val aSoft = (alpha * 0.42f + 0.5f).toInt().coerceIn(0, 255)
+        val fadeStart = (sideRightInner / right).coerceIn(0.65f, 0.90f)
+        val fadeMid = (fadeStart + (1f - fadeStart) * 0.55f).coerceIn(fadeStart + 0.01f, 0.98f)
+        bgPaint.color = 0xFFFFFFFF.toInt()
+        bgPaint.shader = LinearGradient(
+            0f, 0f, right, 0f,
+            intArrayOf(alpha shl 24, aMid shl 24, aSoft shl 24, 0x00000000),
+            floatArrayOf(0f, fadeStart, fadeMid, 1f),
+            Shader.TileMode.CLAMP,
         )
+        canvas.drawRect(0f, 0f, right, bottom, bgPaint)
         bgPaint.shader = null
-        bgPaint.color = (alpha shl 24)
-        canvas.drawPath(keyPath, bgPaint)
+
+        if (!fullHeight && layer >= 0) {
+            val yFadeStart = (sideBottomInner / bottom).coerceIn(0.70f, 0.95f)
+            fadeMaskPaint.shader = LinearGradient(
+                0f, 0f, 0f, bottom,
+                intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
+                floatArrayOf(0f, yFadeStart, 1f),
+                Shader.TileMode.CLAMP,
+            )
+            canvas.drawRect(0f, 0f, right, bottom, fadeMaskPaint)
+            fadeMaskPaint.shader = null
+            canvas.restoreToCount(layer)
+        }
         canvas.restore()
     }
 
