@@ -1917,6 +1917,15 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 paint.color = keep
             }
             if (!useFrostKey) canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
+            if (leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key)) {
+                val scrimA = (leftNumberDarkStrength.coerceIn(0f, 1f) * 210f + 0.5f).toInt().coerceIn(0, 210)
+                if (scrimA > 0) {
+                    val keep = paint.color
+                    paint.color = (scrimA shl 24)
+                    canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
+                    paint.color = keep
+                }
+            }
             if (theme.keyBorder != 0 && !useFrostKey) {
                 borderPaint.strokeWidth = density
                 borderPaint.color = theme.keyBorder
@@ -1937,7 +1946,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             paint.color = when {
                 key.type == KeyType.VOICE && voiceListening -> theme.onAccent
                 leftNumberDarkStrength > 0.001f && hasSideStrip && isDigitKey(key) &&
-                    android.graphics.Color.luminance(darkenedIdle) < 0.25f &&
+                    (leftNumberDarkStrength >= 0.35f || android.graphics.Color.luminance(darkenedIdle) < 0.25f) &&
                     android.graphics.Color.luminance(theme.text) < 0.35f -> 0xFFF4F7FF.toInt()
                 else -> theme.text
             }
