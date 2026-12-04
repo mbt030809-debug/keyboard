@@ -1,7 +1,7 @@
 package com.mbt.keyboard
 
 import android.content.ClipData
-import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -22,18 +22,20 @@ import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
+import com.mbt.keyboard.ime.KeyboardFrame
 import com.mbt.keyboard.ime.KeyboardTheme
 import com.mbt.keyboard.ime.KeyboardView
 import com.mbt.keyboard.layout.Layouts
 import com.mbt.keyboard.settings.Prefs
+import com.mbt.keyboard.settings.ScreenProfile
 import kotlin.math.hypot
 
 /**
  * 특수문자 자유 배치 화면.
- * - 위쪽: 실제 키보드 모양 (문자키 · 숫자키 1~0 · , · . 키에 드래그앤드롭 가능)
- * - 아래쪽: 자주 쓰는 순으로 정렬된 미배치 특수문자 리스트
+ * - 위쪽: 사용자 크기·여백 설정이 그대로 반영된 실제 키보드 모양 (문자키 · 숫자키 1~0 · , · . 키)
+ * - 아래쪽: 자주 쓰는 순으로 정렬된 동일 크기의 미배치 특수문자 카드 그리드
  * - 리스트 → 키 드롭: 기존 특수문자를 대체하고 기존 특수문자는 리스트로 복귀
- * - 키 → 키 드롭: 두 키의 특수문자 맞교환 / 키 → 리스트 드롭: 해당 키에서 빼기
+ * - 키 → 키 드롭: 두 키의 특수문자 맞교환 / 키 탭 또는 키 → 리스트 드롭: 해당 키에서 빼기
  */
 class SymbolLayoutActivity : AppCompatActivity() {
 
@@ -88,6 +90,18 @@ class SymbolLayoutActivity : AppCompatActivity() {
             setPadding(dp(12), 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
+        val btnClearAll = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            text = "모두 빼기"
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+            setOnClickListener {
+                val assigned = keyboardView.assignedSymbols()
+                assigned.keys.forEach { k -> overrides[k] = emptyList() }
+                saveAndRefresh()
+                Toast.makeText(this@SymbolLayoutActivity, "현재 자판의 특수문자를 모두 리스트로 뺐습니다.", Toast.LENGTH_SHORT).show()
+            }
+        }
         val btnReset = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "초기화"
             setOnClickListener {
@@ -99,6 +113,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
         }
         topBar.addView(btnBack)
         topBar.addView(title)
+        topBar.addView(btnClearAll)
         topBar.addView(btnReset)
         root.addView(topBar)
 
@@ -109,7 +124,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             setPadding(dp(16), 0, dp(16), dp(8))
         }
         val guide = TextView(this).apply {
-            text = "아래 특수문자를 위 키(문자·숫자·,·.)로 끌어다 놓으세요"
+            text = "끌어서 배치·교환 / 위 키 탭하면 리스트로 빼기"
             textSize = 12.5f
             setTextColor(getColor(R.color.text_secondary))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -118,41 +133,34 @@ class SymbolLayoutActivity : AppCompatActivity() {
             isSingleSelection = true
             isSelectionRequired = true
         }
-        val chipKo = Chip(this).apply { id = View.generateViewId(); text = "한글"; isCheckable = true; isChecked = true }
+        val chipKo = Chip(this).apply { id = View.generateViewId(); text = "한글"; isCheckable = true }
         val chipEn = Chip(this).apply { id = View.generateViewId(); text = "영문"; isCheckable = true }
         langChips.addView(chipKo)
         langChips.addView(chipEn)
+        showEnglish = false
+        langChips.check(chipKo.id)
         langChips.setOnCheckedStateChangeListener { _, ids ->
-            showEnglish = ids.firstOrNull() == chipEn.id
+            val checkedId = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
+            showEnglish = (checkedId == chipEn.id)
             refreshAll()
         }
         subRow.addView(guide)
         subRow.addView(langChips)
         root.addView(subRow)
 
-        // 위쪽: 실시간 키보드 미리보기 (드롭 대상 + 키→키/리스트 드래그 소스)
+        // 위쪽: 실제 키보드 설정(크기·여백·간격·분할)이 그대로 적용된 미리보기
         keyboardView = KeyboardView(this).apply {
-            theme = KeyboardTheme.current(this@SymbolLayoutActivity)
-            numberLeft = Prefs.numberKeysLeft(this@SymbolLayoutActivity)
-            fnTab = Prefs.fnTabEnabled(this@SymbolLayoutActivity)
-            keyOpacity = Prefs.keyOpacityPercent(this@SymbolLayoutActivity) / 100f
-            bgOpacity = Prefs.bgOpacityPercent(this@SymbolLayoutActivity) / 100f
-            glassType = Prefs.glassType(this@SymbolLayoutActivity)
-            keyGlassStrength = Prefs.keyGlassStrengthPercent(this@SymbolLayoutActivity) / 100f
-            bgGlassStrength = Prefs.bgGlassStrengthPercent(this@SymbolLayoutActivity) / 100f
-            keyRadiusDp = Prefs.keyRadiusDp(this@SymbolLayoutActivity).toFloat()
-            bgRadiusDp = Prefs.bgRadiusDp(this@SymbolLayoutActivity).toFloat()
-            leftNumberDarkStrength = Prefs.leftNumberDarkPercent(this@SymbolLayoutActivity) / 100f
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(8), dp(4), dp(8), dp(8))
             }
         }
+        applyKeyboardStyleAndGeometry()
         setupKeyboardDrag()
         root.addView(keyboardView)
 
-        // 구분선 + 리스트 헤더
+        // 리스트 헤더
         val listHeader = TextView(this).apply {
-            text = "특수문자 리스트 (자주 쓰는 순 · 길게/끌어서 배치, 키에서 여기로 끌면 제거)"
+            text = "특수문자 리스트 (자주 쓰는 순 · 끌어다 놓으면 기존 기호는 여기로 복귀)"
             textSize = 12.5f
             setTextColor(getColor(R.color.text_secondary))
             setPadding(dp(16), dp(8), dp(16), dp(6))
@@ -160,7 +168,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
         root.addView(listHeader)
 
         emptyHint = TextView(this).apply {
-            text = "모든 기본 특수문자가 배치되어 있습니다. 키에서 여기로 끌어다 놓으면 빠집니다."
+            text = "모든 기본 특수문자가 배치되어 있습니다. 위 키를 탭하거나 여기로 끌어다 놓으면 빠집니다."
             textSize = 13f
             setTextColor(getColor(R.color.text_muted))
             gravity = Gravity.CENTER
@@ -186,6 +194,33 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
         setContentView(root)
         refreshAll()
+    }
+
+    private fun applyKeyboardStyleAndGeometry() {
+        val cfg = resources.configuration
+        val large = ScreenProfile.isLarge(this)
+        val landscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val g = Prefs.geometry(this, large, landscape)
+        keyboardView.theme = KeyboardTheme.current(this)
+        keyboardView.numberLeft = Prefs.numberKeysLeft(this)
+        keyboardView.fnTab = Prefs.fnTabEnabled(this)
+        keyboardView.fontScale = Prefs.fontScalePercent(this) / 100f
+        keyboardView.keyOpacity = Prefs.keyOpacityPercent(this) / 100f
+        keyboardView.bgOpacity = Prefs.bgOpacityPercent(this) / 100f
+        keyboardView.glassType = Prefs.glassType(this)
+        keyboardView.keyGlassStrength = Prefs.keyGlassStrengthPercent(this) / 100f
+        keyboardView.bgGlassStrength = Prefs.bgGlassStrengthPercent(this) / 100f
+        keyboardView.keyRadiusDp = Prefs.keyRadiusDp(this).toFloat()
+        keyboardView.bgRadiusDp = Prefs.bgRadiusDp(this).toFloat()
+        keyboardView.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(this) / 100f
+        keyboardView.heightScale = g.heightScale * ScreenProfile.heightFactor(cfg.screenHeightDp)
+        keyboardView.splitGapFraction = g.gapFraction
+        keyboardView.split = ScreenProfile.splitApplies(large, landscape, Prefs.splitOnLargeScreen(this), g.gapPct)
+        keyboardView.splitDuplicate = Prefs.splitDuplicateKeys(this)
+        keyboardView.frame = KeyboardFrame(
+            g.padLeftDp, g.padTopDp, g.padRightDp, g.padBottomDp,
+            g.keyGapDp, g.rowGapDp, g.numHeightScale, g.numRowGapDp, g.hitShifts, g.spaceRowScale,
+        )
     }
 
     private fun setupKeyboardDrag() {
@@ -219,7 +254,22 @@ class SymbolLayoutActivity : AppCompatActivity() {
                     }
                     true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                MotionEvent.ACTION_UP -> {
+                    val key = downKey
+                    if (!dragStarted && key != null && hypot(ev.x - downX, ev.y - downY) <= slop) {
+                        // 위 키를 가볍게 탭하면 배치된 특수문자를 리스트로 뺀다
+                        val group = keyboardView.assignedSymbols()[key].orEmpty()
+                        if (group.isNotEmpty()) {
+                            overrides[key] = emptyList()
+                            saveAndRefresh()
+                            Toast.makeText(this, "'${group[0]}'을(를) 리스트로 뺐습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    downKey = null
+                    dragStarted = false
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
                     downKey = null
                     dragStarted = false
                     true
@@ -286,14 +336,14 @@ class SymbolLayoutActivity : AppCompatActivity() {
     }
 
     private fun refreshAll() {
-        val layoutId = if (showEnglish) Layouts.EN else Prefs.koreanLayout(this)
+        val koId = Prefs.koreanLayout(this).let { if (it == Layouts.EN) Layouts.KOS else it }
+        val layoutId = if (showEnglish) Layouts.EN else koId
         keyboardView.keyboardLayout = Layouts.byId(layoutId)
         keyboardView.symbolOverrides = overrides.toMap()
 
         val assigned = keyboardView.assignedSymbols()
         val assignedPrimaries = assigned.values.mapNotNull { it.firstOrNull() }.toSet()
 
-        // 자주 쓰는 순 마스터 목록 + 기본 레이아웃에 있던 그룹 중 미배치된 것만 표시
         val pool = LinkedHashMap<String, List<String>>()
         POPULAR_SYMBOL_GROUPS.forEach { g -> pool[g[0]] = g }
         Layouts.SYMBOL_GROUPS.forEach { g -> if (g[0] !in pool) pool[g[0]] = g }
@@ -307,12 +357,13 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val textCol = getColor(R.color.text_primary)
         val subCol = getColor(R.color.text_muted)
         val strokeCol = getColor(R.color.hairline)
+        val cardH = dp(58)
 
         for (group in available) {
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(4), dp(10), dp(4), dp(10))
+                setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = GradientDrawable().apply {
                     cornerRadius = 12f * density
                     setColor(cardBg)
@@ -320,7 +371,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
-                    height = ViewGroup.LayoutParams.WRAP_CONTENT
+                    height = cardH
                     columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f)
                     setMargins(dp(4), dp(4), dp(4), dp(4))
                 }
@@ -330,6 +381,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 textSize = 17f
                 setTextColor(textCol)
                 gravity = Gravity.CENTER
+                maxLines = 1
             }
             box.addView(mainTv)
             if (group.size > 1) {
