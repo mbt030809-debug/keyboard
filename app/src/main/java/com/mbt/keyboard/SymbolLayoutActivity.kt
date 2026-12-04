@@ -77,29 +77,65 @@ class SymbolLayoutActivity : AppCompatActivity() {
             insets
         }
 
-        // 상단 바
+        // 상단 바: 메인 설정 화면(activity_settings.xml)과 동일한 One UI / M3 Expressive 헤더
         val topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(6))
+            minimumHeight = dp(60)
+            setPadding(dp(16), dp(14), dp(16), dp(10))
             setOnClickListener { collapseEditor() }
         }
-        val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        val surfaceRaised = getColor(R.color.surface_raised)
+        val textPrimary = getColor(R.color.text_primary)
+        val primaryContainer = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorPrimaryContainer, getColor(R.color.brand_container),
+        )
+        val onPrimaryContainer = com.google.android.material.color.MaterialColors.getColor(
+            this, com.google.android.material.R.attr.colorOnPrimaryContainer, getColor(R.color.brand_on_container),
+        )
+        val colorPrimary = com.google.android.material.color.MaterialColors.getColor(
+            this, androidx.appcompat.R.attr.colorPrimary, getColor(R.color.brand),
+        )
+        val mediumTypeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+
+        val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
             text = "←"
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(dp(12), dp(4), dp(12), dp(4))
+            textSize = 18f
+            typeface = mediumTypeface
+            setTextColor(textPrimary)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(surfaceRaised)
+            cornerRadius = dp(20)
+            insetTop = 0
+            insetBottom = 0
+            minWidth = dp(40)
+            minimumWidth = dp(40)
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(0, 0, 0, 0)
             setOnClickListener { finish() }
         }
         val title = TextView(this).apply {
             text = "특수문자 배치"
-            textSize = 18f
-            setTextColor(getColor(R.color.text_primary))
+            textSize = 22f
+            typeface = mediumTypeface
+            setTextColor(textPrimary)
             setPadding(dp(12), 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val btnReset = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+        val btnReset = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
             text = "초기화"
+            textSize = 13f
+            typeface = mediumTypeface
+            setTextColor(onPrimaryContainer)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(primaryContainer)
+            cornerRadius = dp(20)
+            insetTop = 0
+            insetBottom = 0
+            minWidth = 0
+            minimumWidth = 0
+            minHeight = dp(40)
+            minimumHeight = dp(40)
+            setPadding(dp(16), dp(6), dp(16), dp(6))
             setOnClickListener {
                 overrides.clear()
                 selectedKey = null
@@ -113,25 +149,32 @@ class SymbolLayoutActivity : AppCompatActivity() {
         topBar.addView(btnReset)
         root.addView(topBar)
 
-        // 안내 + 한글/영문 전환 칩
+        // 안내 + 한글/영문 전환 칩 (메인 화면의 Widget.Mbt.Chip과 동일한 chip_page.xml 사용)
         val subRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(6))
+            setPadding(dp(20), 0, dp(16), dp(6))
             setOnClickListener { collapseEditor() }
         }
         val guide = TextView(this).apply {
             text = "키를 터치해 메인·보조 편집 창을 여세요"
-            textSize = 12.5f
+            textSize = 13f
             setTextColor(getColor(R.color.text_secondary))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
         val langChips = ChipGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
         }
-        val chipKo = Chip(this).apply { id = View.generateViewId(); text = "한글"; isCheckable = true }
-        val chipEn = Chip(this).apply { id = View.generateViewId(); text = "영문"; isCheckable = true }
+        val chipKo = (layoutInflater.inflate(R.layout.chip_page, langChips, false) as Chip).apply {
+            id = View.generateViewId()
+            text = "한글"
+        }
+        val chipEn = (layoutInflater.inflate(R.layout.chip_page, langChips, false) as Chip).apply {
+            id = View.generateViewId()
+            text = "영문"
+        }
         langChips.addView(chipKo)
         langChips.addView(chipEn)
         showEnglish = false
@@ -161,13 +204,13 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
         editorPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
             visibility = View.GONE
-            elevation = 10f * density
+            elevation = 12f * density
             background = GradientDrawable().apply {
-                cornerRadius = 16f * density
+                cornerRadius = 24f * density
                 setColor(getColor(R.color.surface_card))
-                setStroke(dp(1), getColor(R.color.brand))
+                setStroke(dp(1), getColor(R.color.hairline))
             }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
                 setMargins(dp(8), dp(8), dp(8), dp(8))
@@ -178,12 +221,13 @@ class SymbolLayoutActivity : AppCompatActivity() {
         keyboardFrame.addView(editorPanel)
         root.addView(keyboardFrame)
 
-        // 리스트 헤더
+        // 리스트 헤더 (메인 화면의 Widget.Mbt.SectionLabel 스타일과 통일)
         val listHeader = TextView(this).apply {
-            text = "특수문자 리스트 (터치: 서브 보기 · 편집 창으로 끌어 넣기 / 여기로 끌어 빼기)"
-            textSize = 12f
-            setTextColor(getColor(R.color.text_secondary))
-            setPadding(dp(16), dp(6), dp(16), dp(4))
+            text = "특수문자 리스트 · 터치: 서브 보기 · 끌어 넣기/빼기"
+            textSize = 13f
+            typeface = mediumTypeface
+            setTextColor(colorPrimary)
+            setPadding(dp(20), dp(10), dp(20), dp(6))
             setOnClickListener { collapseEditor() }
         }
         root.addView(listHeader)
@@ -374,7 +418,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             when (event.action) {
                 DragEvent.ACTION_DRAG_STARTED -> event.localState is DragPayload.FromList || event.localState is DragPayload.FromSlot
                 DragEvent.ACTION_DRAG_ENTERED -> { v.background = makeSlotBg(slotBg, accentCol, 2); true }
-                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, accentCol, 1); true }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, accentCol, 0); true }
                 DragEvent.ACTION_DROP -> {
                     val cur = keyboardView.assignedSymbols()[key].orEmpty()
                     when (val p = event.localState as? DragPayload) {
@@ -443,7 +487,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             when (event.action) {
                 DragEvent.ACTION_DRAG_STARTED -> event.localState is DragPayload.FromList || event.localState is DragPayload.FromSlot
                 DragEvent.ACTION_DRAG_ENTERED -> { v.background = makeSlotBg(slotBg, accentCol, 2); true }
-                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, strokeCol, 1); true }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, strokeCol, 0); true }
                 DragEvent.ACTION_DROP -> {
                     val cur = keyboardView.assignedSymbols()[key].orEmpty()
                     when (val p = event.localState as? DragPayload) {
@@ -472,10 +516,10 @@ class SymbolLayoutActivity : AppCompatActivity() {
         editorPanel.addView(slotsRow)
     }
 
-    private fun makeSlotBg(fillColor: Int, strokeColor: Int, strokeDp: Int = 1) = GradientDrawable().apply {
-        cornerRadius = 12f * density
+    private fun makeSlotBg(fillColor: Int, strokeColor: Int, strokeDp: Int = 0) = GradientDrawable().apply {
+        cornerRadius = 16f * density
         setColor(fillColor)
-        setStroke(dp(strokeDp), strokeColor)
+        if (strokeDp > 0) setStroke(dp(strokeDp), strokeColor)
     }
 
     private fun makeDraggableSlotChip(keyLabel: String, index: Int, symbol: String, borderCol: Int, textCol: Int): View {
@@ -485,11 +529,10 @@ class SymbolLayoutActivity : AppCompatActivity() {
             textSize = 16f
             setTextColor(textCol)
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(4), dp(10), dp(4))
+            setPadding(dp(12), dp(6), dp(12), dp(6))
             background = GradientDrawable().apply {
-                cornerRadius = 9f * density
+                cornerRadius = 12f * density
                 setColor(getColor(R.color.surface_card))
-                setStroke(dp(1), borderCol)
             }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(6)
@@ -553,9 +596,8 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(4), dp(4), dp(4))
                 background = GradientDrawable().apply {
-                    cornerRadius = 12f * density
+                    cornerRadius = 16f * density
                     setColor(cardBg)
-                    setStroke(dp(1), strokeCol)
                 }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0
