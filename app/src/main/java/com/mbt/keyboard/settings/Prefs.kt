@@ -417,4 +417,41 @@ fun setLeftNumberDarkPercent(context: Context, pct: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putInt(KEY_LEFT_NUMBER_DARK_PCT, pct.coerceIn(0, 100)).apply()
 
+const val KEY_SYMBOL_OVERRIDES = "symbol_overrides_json"
+
+fun symbolOverrides(context: Context): Map<String, List<String>> {
+    val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_SYMBOL_OVERRIDES, null)
+        ?: return emptyMap()
+    return try {
+        val obj = org.json.JSONObject(raw)
+        val out = LinkedHashMap<String, List<String>>()
+        val it = obj.keys()
+        while (it.hasNext()) {
+            val k = it.next()
+            val arr = obj.optJSONArray(k) ?: continue
+            val list = ArrayList<String>(arr.length())
+            for (i in 0 until arr.length()) list += arr.getString(i)
+            out[k] = list
+        }
+        out
+    } catch (_: Exception) {
+        emptyMap()
+    }
+}
+
+fun setSymbolOverrides(context: Context, map: Map<String, List<String>>) {
+    val ed = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+    if (map.isEmpty()) {
+        ed.remove(KEY_SYMBOL_OVERRIDES).apply()
+        return
+    }
+    val obj = org.json.JSONObject()
+    map.forEach { (k, list) ->
+        val arr = org.json.JSONArray()
+        list.forEach { arr.put(it) }
+        obj.put(k, arr)
+    }
+    ed.putString(KEY_SYMBOL_OVERRIDES, obj.toString()).apply()
+}
+
 }

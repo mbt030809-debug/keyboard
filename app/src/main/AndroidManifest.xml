@@ -32,6 +32,10 @@
             android:exported="false"
             android:theme="@style/Theme.MbtKeyboard.Transparent" />
 
+        <activity
+            android:name=".SymbolLayoutActivity"
+            android:exported="false" />
+
         <service
             android:name=".ime.KeyboardService"
             android:exported="true"

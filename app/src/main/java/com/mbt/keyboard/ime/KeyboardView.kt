@@ -178,6 +178,40 @@ class KeyboardView(context: Context) : View(context) {
         else -> emptyList()
     }
 
+    /** 사용자 지정 특수문자 배치 (키 라벨 -> 꾹 누르기 기호 묶음; 빈 리스트면 기호 제거) */
+    var symbolOverrides: Map<String, List<String>> = emptyMap()
+        set(v) {
+            if (field == v) return
+            field = v
+            effCacheKey = null
+            computeCells()
+            invalidate()
+        }
+
+    /** 특수문자 드래그앤드롭 중 현재 가리키는 대상 키 강조 */
+    var highlightKeyLabel: String? = null
+        set(v) {
+            if (field != v) {
+                field = v
+                invalidate()
+            }
+        }
+
+    /** (x, y) 위치에 특수문자 배치가 가능한 키(문자키·숫자키·,·.)가 있으면 그 라벨을 반환 */
+    fun charKeyLabelAt(x: Float, y: Float): String? {
+        val c = cells.firstOrNull { it.rect.contains(x, y) } ?: return null
+        return if (c.key.type == KeyType.CHAR) c.key.label else null
+    }
+
+    /** 현재 자판에 배치된 모든 CHAR 키의 라벨 -> 기호 묶음 맵 */
+    fun assignedSymbols(): Map<String, List<String>> {
+        val eff = effective() ?: return emptyMap()
+        val out = LinkedHashMap<String, List<String>>()
+        eff.rows.flatten().forEach { if (it.type == KeyType.CHAR) out[it.label] = it.hints }
+        eff.sideKeys.forEach { if (it.type == KeyType.CHAR) out[it.label] = it.hints }
+        return out
+    }
+
     private var effCacheKey: Triple<KeyboardLayout?, Boolean, Boolean>? = null
     private var effCache: KeyboardLayout? = null
 
@@ -204,8 +238,19 @@ class KeyboardView(context: Context) : View(context) {
             val rows = base.rows.drop(1)
             base.copy(rows = rows, rowHeights = List(rows.size) { 1f }, splitAt = base.splitAt.drop(1))
         }
-        val eff = if (!fnTab || conv.sideKeys.isEmpty()) conv
+        val baseEff = if (!fnTab || conv.sideKeys.isEmpty()) conv
         else conv.copy(rows = conv.rows.dropLast(1) + listOf(conv.rows.last().filter { it.type !in FN_TYPES }))
+        val eff = if (symbolOverrides.isEmpty()) {
+            baseEff
+        } else {
+            fun applyKey(k: Key): Key = if (k.type == KeyType.CHAR && k.label in symbolOverrides) {
+                k.copy(hints = symbolOverrides[k.label].orEmpty())
+            } else k
+            baseEff.copy(
+                rows = baseEff.rows.map { row -> row.map(::applyKey) },
+                sideKeys = baseEff.sideKeys.map(::applyKey),
+            )
+        }
         effCacheKey = key; effCache = eff
         return eff
     }
@@ -1958,6 +2003,12 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 borderPaint.strokeWidth = density
                 borderPaint.color = theme.keyBorder
                 val h = density / 2f
+                canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
+            }
+            if (highlightKeyLabel != null && key.type == KeyType.CHAR && key.label == highlightKeyLabel) {
+                borderPaint.strokeWidth = 2.5f * density
+                borderPaint.color = theme.accent
+                val h = 1.25f * density
                 canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
             }
 
