@@ -1,11 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <!-- SEED Level 0 (layer-basement, Dark): deep ambient gradient for glassmorphism depth -->
-    <gradient
-        android:angle="135"
-        android:startColor="#0D121B"
-        android:centerColor="#12161E"
-        android:endColor="#171B26"
-        android:type="linear" />
-</shape>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="740dp"
+    android:viewportWidth="360"
+    android:viewportHeight="740">
+
+    <!-- Theme C (Iridescent Chrome, Dark): deep charcoal base -->
+    <path
+        android:fillColor="#FF0F1219"
+        android:pathData="M0,0h360v740h-360z" />
+
+    <!-- 1. Cyan prism orb (top-left) -->
+    <path android:pathData="M0,0h360v740h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="78"
+                android:centerY="155"
+                android:gradientRadius="230">
+                <item android:offset="0.0" android:color="#9940D4EE" />
+                <item android:offset="0.55" android:color="#3340D4EE" />
+                <item android:offset="1.0" android:color="#0040D4EE" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 2. Lavender prism orb (mid-right) -->
+    <path android:pathData="M0,0h360v740h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="300"
+                android:centerY="345"
+                android:gradientRadius="235">
+                <item android:offset="0.0" android:color="#99B08AF6" />
+                <item android:offset="0.55" android:color="#33B08AF6" />
+                <item android:offset="1.0" android:color="#00B08AF6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- 3. Soft Coral prism orb (bottom-left) -->
+    <path android:pathData="M0,0h360v740h-360z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="125"
+                android:centerY="575"
+                android:gradientRadius="240">
+                <item android:offset="0.0" android:color="#88F88898" />
+                <item android:offset="0.55" android:color="#2EF88898" />
+                <item android:offset="1.0" android:color="#00F88898" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

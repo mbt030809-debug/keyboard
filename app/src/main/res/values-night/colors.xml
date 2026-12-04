@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- SEED Foundations + Glassmorphism low-luminance surfaces (Dark: white reserved for specular reflection only) -->
-    <color name="surface_page">#11151D</color>
-    <color name="surface_card">#8C1B212C</color>
-    <color name="surface_raised">#80242B38</color>
-    <color name="glass_stroke">#22FFFFFF</color>
-    <color name="hairline">#14FFFFFF</color>
+    <!-- Theme C (Iridescent Chrome, Dark): smoked frosted glass over 3-color prism -->
+    <color name="surface_page">#0F1219</color>
+    <color name="surface_card">#A6161B26</color>
+    <color name="surface_raised">#94202736</color>
+    <color name="glass_stroke">#30FFFFFF</color>
+    <color name="hairline">#16FFFFFF</color>
 
-    <!-- Text roles (softened luminance, no harsh pure white) -->
-    <color name="text_primary">#C9D0DB</color>
-    <color name="text_secondary">#8C95A4</color>
-    <color name="text_muted">#666F7E</color>
+    <!-- Text roles -->
+    <color name="text_primary">#D2D9E4</color>
+    <color name="text_secondary">#919BAC</color>
+    <color name="text_muted">#6A7485</color>
 
-    <!-- Calm muted slate-blue accent (Dark) -->
-    <color name="brand">#98B2D1</color>
-    <color name="brand_on">#142336</color>
-    <color name="brand_container">#243142</color>
-    <color name="brand_on_container">#D8E3F0</color>
+    <!-- Theme C Iridescent Cyan-Slate accent (Dark) -->
+    <color name="brand">#82C4E4</color>
+    <color name="brand_on">#102633</color>
+    <color name="brand_container">#991E3546</color>
+    <color name="brand_on_container">#D6ECF7</color>
 
     <!-- Semantic status colors (softened) -->
     <color name="ok">#78B896</color>
