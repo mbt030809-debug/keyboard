@@ -54,6 +54,8 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 시안 C는 화이트 배경 기준: 시스템 다크 모드와 무관하게 라이트 글래스로 고정
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         // 배경화면 다이내믹 컬러로 인해 톤이 튀는 것을 막고 차분한 전용 팔레트를 유지
         setContentView(R.layout.activity_settings)

@@ -62,6 +62,8 @@ class SymbolLayoutActivity : AppCompatActivity() {
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 시안 C는 화이트 배경 기준: 시스템 다크 모드와 무관하게 라이트 글래스로 고정
+        androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO)
         super.onCreate(savedInstanceState)
         overrides = Prefs.symbolOverrides(this).toMutableMap()
 
