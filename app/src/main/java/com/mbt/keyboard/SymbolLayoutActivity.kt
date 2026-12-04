@@ -98,10 +98,12 @@ class SymbolLayoutActivity : AppCompatActivity() {
         )
         val mediumTypeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
 
-        val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+        val btnBack = MaterialButton(this).apply {
             text = "←"
             textSize = 18f
             typeface = mediumTypeface
+            elevation = 0f
+            stateListAnimator = null
             setTextColor(textPrimary)
             backgroundTintList = android.content.res.ColorStateList.valueOf(surfaceRaised)
             cornerRadius = dp(20)
@@ -122,10 +124,12 @@ class SymbolLayoutActivity : AppCompatActivity() {
             setPadding(dp(12), 0, dp(8), 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val btnReset = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+        val btnReset = MaterialButton(this).apply {
             text = "초기화"
             textSize = 13f
             typeface = mediumTypeface
+            elevation = 0f
+            stateListAnimator = null
             setTextColor(onPrimaryContainer)
             backgroundTintList = android.content.res.ColorStateList.valueOf(primaryContainer)
             cornerRadius = dp(20)
