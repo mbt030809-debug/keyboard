@@ -77,7 +77,7 @@
         android:fillColor="#F0EEF3FF"
         android:pathData="M45,62.5 L62,62.5 A3.5,3.5 0 0,1 65.5,66 L65.5,66 A3.5,3.5 0 0,1 62,69.5 L45,69.5 A3.5,3.5 0 0,1 41.5,66 L41.5,66 A3.5,3.5 0 0,1 45,62.5 Z" />
 
-    <!-- Row 3 right: signature rose-magenta accent Enter key -->
+    <!-- Row 3 right: calm glacial slate-blue accent Enter key -->
     <path android:pathData="M70.5,62.5 L75.5,62.5 A3,3 0 0,1 78.5,65.5 L78.5,66.5 A3,3 0 0,1 75.5,69.5 L70.5,69.5 A3,3 0 0,1 67.5,66.5 L67.5,65.5 A3,3 0 0,1 70.5,62.5 Z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -86,8 +86,8 @@
                 android:startY="62.5"
                 android:endX="78.5"
                 android:endY="69.5">
-                <item android:offset="0.0" android:color="#FFF47EC2" />
-                <item android:offset="1.0" android:color="#FFE86EB2" />
+                <item android:offset="0.0" android:color="#FF7BA2CC" />
+                <item android:offset="1.0" android:color="#FF5579A6" />
             </gradient>
         </aapt:attr>
     </path>

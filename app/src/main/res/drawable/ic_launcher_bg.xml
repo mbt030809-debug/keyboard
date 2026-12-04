@@ -6,7 +6,7 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- 딥 미드나이트-인디고 그라데이션 배경 -->
+    <!-- 차분한 딥 슬레이트-네이비 글래스 그라데이션 배경 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
@@ -15,39 +15,39 @@
                 android:startY="0"
                 android:endX="108"
                 android:endY="108">
-                <item android:offset="0.0" android:color="#FF0E1538" />
-                <item android:offset="0.52" android:color="#FF1E2460" />
-                <item android:offset="1.0" android:color="#FF2B1B54" />
+                <item android:offset="0.0" android:color="#FF0F1724" />
+                <item android:offset="0.52" android:color="#FF1B2940" />
+                <item android:offset="1.0" android:color="#FF24344D" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 좌상단 코발트-시안 발광 오브 -->
+    <!-- 좌상단 글레이셜 아이스 발광 오브 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="28"
                 android:centerY="26"
-                android:gradientRadius="52">
-                <item android:offset="0.0" android:color="#CC52A5FF" />
-                <item android:offset="0.48" android:color="#554B6BFF" />
-                <item android:offset="1.0" android:color="#004B6BFF" />
+                android:gradientRadius="54">
+                <item android:offset="0.0" android:color="#A6B8D4F0" />
+                <item android:offset="0.48" android:color="#446284B0" />
+                <item android:offset="1.0" android:color="#006284B0" />
             </gradient>
         </aapt:attr>
     </path>
 
-    <!-- 우하단 코랄-마젠타 발광 오브 -->
+    <!-- 우하단 소프트 슬레이트-실버 발광 오브 -->
     <path android:pathData="M0,0h108v108h-108z">
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="radial"
                 android:centerX="82"
                 android:centerY="80"
-                android:gradientRadius="50">
-                <item android:offset="0.0" android:color="#CCFF66A8" />
-                <item android:offset="0.50" android:color="#55B04BFF" />
-                <item android:offset="1.0" android:color="#00B04BFF" />
+                android:gradientRadius="52">
+                <item android:offset="0.0" android:color="#888FAAC8" />
+                <item android:offset="0.50" android:color="#384E688A" />
+                <item android:offset="1.0" android:color="#004E688A" />
             </gradient>
         </aapt:attr>
     </path>

@@ -61,28 +61,31 @@ class ResizeOverlayView(
         }
 
     private val d = resources.displayMetrics.density
-    private val accent = 0xFF1A73E8.toInt()
-    private val padAccent = 0xFF7B1FA2.toInt()
-    private val tabAccent = 0xFF0F9D58.toInt()
-    private val hitAccent = 0xFFE65100.toInt()
-    private val highlightColor = 0xFF00E5FF.toInt()
+    // 글래스모피즘 슬레이트 테마와 조화로운 저채도·반투명 가이드 팔레트
+    private val accent = 0xCC4B6B94.toInt()
+    private val padAccent = 0xCC6E6A94.toInt()
+    private val tabAccent = 0xCC4F7D6E.toInt()
+    private val hitAccent = 0xCC9A7058.toInt()
+    private val highlightColor = 0xFF6B93C4.toInt()
 
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.0f * d
-        pathEffect = DashPathEffect(floatArrayOf(7 * d, 5 * d), 0f)
+        strokeWidth = 1.6f * d
+        strokeCap = Paint.Cap.ROUND
+        pathEffect = DashPathEffect(floatArrayOf(6 * d, 4.5f * d), 0f)
     }
     private val hiDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 3.2f * d
+        strokeWidth = 2.4f * d
+        strokeCap = Paint.Cap.ROUND
         color = highlightColor
-        pathEffect = DashPathEffect(floatArrayOf(8 * d, 4 * d), 0f)
+        pathEffect = DashPathEffect(floatArrayOf(7 * d, 4 * d), 0f)
     }
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.2f * d
-        color = 0xFFFFFFFF.toInt()
+        strokeWidth = 1.8f * d
+        color = 0xE6FFFFFF.toInt()
     }
 
     private var dragTarget = Target.NONE
