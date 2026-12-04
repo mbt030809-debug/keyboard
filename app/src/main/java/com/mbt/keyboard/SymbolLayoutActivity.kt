@@ -13,6 +13,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -51,6 +52,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
     private var overrides: MutableMap<String, List<String>> = LinkedHashMap()
     private var showEnglish = false
+    private var subPopup: PopupWindow? = null
 
     private val density get() = resources.displayMetrics.density
     private fun dp(v: Int) = (v * density + 0.5f).toInt()
@@ -124,7 +126,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             setPadding(dp(16), 0, dp(16), dp(8))
         }
         val guide = TextView(this).apply {
-            text = "끌어서 배치·교환 / 위 키 탭하면 리스트로 빼기"
+            text = "터치: 서브 특수문자 보기 / 끌어서 배치·교환·제거"
             textSize = 12.5f
             setTextColor(getColor(R.color.text_secondary))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -257,12 +259,9 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP -> {
                     val key = downKey
                     if (!dragStarted && key != null && hypot(ev.x - downX, ev.y - downY) <= slop) {
-                        // 위 키를 가볍게 탭하면 배치된 특수문자를 리스트로 뺀다
                         val group = keyboardView.assignedSymbols()[key].orEmpty()
                         if (group.isNotEmpty()) {
-                            overrides[key] = emptyList()
-                            saveAndRefresh()
-                            Toast.makeText(this, "'${group[0]}'을(를) 리스트로 뺐습니다.", Toast.LENGTH_SHORT).show()
+                            showSubSymbolsPopup(keyboardView, ev.x, ev.y, group, keyLabelToRemove = key)
                         }
                     }
                     downKey = null
@@ -405,6 +404,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                     MotionEvent.ACTION_MOVE -> {
                         if (!started && hypot(ev.x - sx, ev.y - sy) > slop / 2f) {
                             started = true
+                            subPopup?.dismiss()
                             v.startDragAndDrop(
                                 ClipData.newPlainText("symbol", group[0]),
                                 View.DragShadowBuilder(v),
@@ -414,11 +414,83 @@ class SymbolLayoutActivity : AppCompatActivity() {
                         }
                         true
                     }
+                    MotionEvent.ACTION_UP -> {
+                        if (!started && hypot(ev.x - sx, ev.y - sy) <= slop) {
+                            showSubSymbolsPopup(v, v.width / 2f, 0f, group, keyLabelToRemove = null)
+                        }
+                        true
+                    }
                     else -> false
                 }
             }
             symbolGrid.addView(box)
         }
+    }
+
+    /** 대표 특수문자 + 서브 특수문자 구성을 말풍선 팝업으로 보여준다 (키보드 키 탭 시 '빼기' 버튼 포함) */
+    private fun showSubSymbolsPopup(anchor: View, localX: Float, localY: Float, group: List<String>, keyLabelToRemove: String?) {
+        subPopup?.dismiss()
+        val cardBg = getColor(R.color.surface_card)
+        val textCol = getColor(R.color.text_primary)
+        val accentCol = getColor(R.color.brand)
+        val strokeCol = getColor(R.color.hairline)
+
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                cornerRadius = 14f * density
+                setColor(cardBg)
+                setStroke(dp(1), strokeCol)
+            }
+            elevation = 8f * density
+        }
+        group.forEachIndexed { idx, sym ->
+            val tv = TextView(this).apply {
+                text = sym
+                textSize = if (idx == 0) 18f else 16f
+                setTextColor(if (idx == 0) accentCol else textCol)
+                gravity = Gravity.CENTER
+                setPadding(dp(9), dp(4), dp(9), dp(4))
+            }
+            row.addView(tv)
+        }
+        if (keyLabelToRemove != null) {
+            val btnRemove = TextView(this).apply {
+                text = "빼기"
+                textSize = 13f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(5), dp(10), dp(5))
+                background = GradientDrawable().apply {
+                    cornerRadius = 10f * density
+                    setColor(0xFFD94848.toInt())
+                }
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginStart = dp(8)
+                }
+                setOnClickListener {
+                    subPopup?.dismiss()
+                    overrides[keyLabelToRemove] = emptyList()
+                    saveAndRefresh()
+                }
+            }
+            row.addView(btnRemove)
+        }
+
+        val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        row.measure(spec, spec)
+        val pw = PopupWindow(row, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true).apply {
+            isOutsideTouchable = true
+        }
+        val loc = IntArray(2)
+        anchor.getLocationInWindow(loc)
+        val screenW = resources.displayMetrics.widthPixels
+        val x = (loc[0] + localX.toInt() - row.measuredWidth / 2).coerceIn(dp(8), (screenW - row.measuredWidth - dp(8)).coerceAtLeast(dp(8)))
+        val y = (loc[1] + localY.toInt() - row.measuredHeight - dp(12)).coerceAtLeast(dp(24))
+        pw.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
+        subPopup = pw
     }
 
     private fun makeDragShadowChip(label: String): View {
