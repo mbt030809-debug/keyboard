@@ -48,11 +48,11 @@
         <item name="cardElevation">0dp</item>
     </style>
 
-    <!-- Section header: clean indented One UI group title -->
+    <!-- Section header: clean indented One UI group title (calm neutral) -->
     <style name="Widget.Mbt.SectionLabel" parent="">
         <item name="android:textSize">13sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">?attr/colorPrimary</item>
+        <item name="android:textColor">@color/text_secondary</item>
     </style>
 
     <!-- Card title -->

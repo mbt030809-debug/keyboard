@@ -63,7 +63,6 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this)
         overrides = Prefs.symbolOverrides(this).toMutableMap()
 
         val root = LinearLayout(this).apply {
@@ -230,7 +229,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             text = "특수문자 리스트 · 터치: 서브 보기 · 끌어 넣기/빼기"
             textSize = 13f
             typeface = mediumTypeface
-            setTextColor(colorPrimary)
+            setTextColor(getColor(R.color.text_secondary))
             setPadding(dp(20), dp(10), dp(20), dp(6))
             setOnClickListener { collapseEditor() }
         }

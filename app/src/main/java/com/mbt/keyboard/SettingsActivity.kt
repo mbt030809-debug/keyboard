@@ -55,7 +55,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        com.google.android.material.color.DynamicColors.applyToActivityIfAvailable(this)
+        // 배경화면 다이내믹 컬러로 인해 톤이 튀는 것을 막고 차분한 전용 팔레트를 유지
         setContentView(R.layout.activity_settings)
 
         // edge-to-edge: 상태바·내비게이션 바 영역 피하기

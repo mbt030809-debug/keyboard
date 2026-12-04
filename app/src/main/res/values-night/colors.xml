@@ -1,24 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- One UI / Material 3 Expressive tonal surfaces (Dark) -->
-    <color name="surface_page">#0E1013</color>
-    <color name="surface_card">#1B1E24</color>
-    <color name="surface_raised">#262A33</color>
-    <color name="hairline">#1AFFFFFF</color>
+    <!-- One UI / Material 3 calm tonal surfaces (Dark) -->
+    <color name="surface_page">#121417</color>
+    <color name="surface_card">#1C1F24</color>
+    <color name="surface_raised">#262A31</color>
+    <color name="hairline">#14FFFFFF</color>
 
     <!-- Text roles -->
-    <color name="text_primary">#F2F4F8</color>
-    <color name="text_secondary">#A4AAB5</color>
-    <color name="text_muted">#7E8592</color>
+    <color name="text_primary">#ECEFF4</color>
+    <color name="text_secondary">#A0A7B4</color>
+    <color name="text_muted">#787F8C</color>
 
-    <!-- Vivid Galaxy Blue accent (Dark) -->
-    <color name="brand">#8AB4FF</color>
-    <color name="brand_on">#06255C</color>
-    <color name="brand_container">#1B3566</color>
-    <color name="brand_on_container">#DCE9FF</color>
+    <!-- Calm muted slate-blue accent (Dark) -->
+    <color name="brand">#98B2D1</color>
+    <color name="brand_on">#142336</color>
+    <color name="brand_container">#243142</color>
+    <color name="brand_on_container">#D8E3F0</color>
 
-    <!-- Semantic status colors -->
-    <color name="ok">#4ADE80</color>
-    <color name="ok_bg">#132E1E</color>
-    <color name="status_todo_bg">#1B3566</color>
+    <!-- Semantic status colors (softened) -->
+    <color name="ok">#78B896</color>
+    <color name="ok_bg">#1C2D24</color>
+    <color name="status_todo_bg">#243142</color>
 </resources>
