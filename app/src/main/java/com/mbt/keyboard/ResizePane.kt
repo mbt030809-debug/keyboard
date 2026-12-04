@@ -15,7 +15,6 @@ import android.widget.TextView
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.materialswitch.MaterialSwitch
-import com.google.android.material.slider.Slider
 import com.mbt.keyboard.ime.FnTab
 import com.mbt.keyboard.ime.KeyboardFrame
 import com.mbt.keyboard.ime.KeyboardHost
@@ -352,7 +351,7 @@ class ResizePane(
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnCheckedChangeListener { _, on ->
                 Prefs.setFnTabEnabled(context, on)
-                showPage(pageIndex)
+                post { showPage(pageIndex) }
             }
         }
         row.addView(numberPos)
@@ -414,22 +413,11 @@ class ResizePane(
         }
         splitActive = if (large) Prefs.splitOnLargeScreen(context) else landscape
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
-        keyboard.theme = KeyboardTheme.current(context)
-        keyboard.numberLeft = Prefs.numberKeysLeft(context)
-        keyboard.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(context) / 100f
+        keyboard.applyAppearancePrefs(context)
         keyboard.symbolOverrides = Prefs.symbolOverrides(context)
         keyboard.keyboardLayout = Layouts.byId(Prefs.koreanLayout(context))
-        keyboard.fontScale = Prefs.fontScalePercent(context) / 100f
         keyboard.heightScale = geometry.heightScale
         keyboard.splitGapFraction = geometry.gapFraction
-        keyboard.keyOpacity = Prefs.keyOpacityPercent(context) / 100f
-        keyboard.bgOpacity = Prefs.bgOpacityPercent(context) / 100f
-        keyboard.glassType = Prefs.glassType(context)
-        keyboard.keyGlassStrength = Prefs.keyGlassStrengthPercent(context) / 100f
-        keyboard.bgGlassStrength = Prefs.bgGlassStrengthPercent(context) / 100f
-        keyboard.keyRadiusDp = Prefs.keyRadiusDp(context).toFloat()
-        keyboard.bgRadiusDp = Prefs.bgRadiusDp(context).toFloat()
-        keyboard.splitDuplicate = Prefs.splitDuplicateKeys(context)
         keyboard.split = splitActive && (large || geometry.gapPct > 0)
         keyboard.frame = KeyboardFrame(
             geometry.padLeftDp, geometry.padTopDp, geometry.padRightDp, geometry.padBottomDp, geometry.keyGapDp,

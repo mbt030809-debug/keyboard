@@ -266,6 +266,12 @@ class SymbolLayoutActivity : AppCompatActivity() {
         refreshAll()
     }
 
+    override fun onDestroy() {
+        subPopup?.dismiss()
+        subPopup = null
+        super.onDestroy()
+    }
+
     private fun collapseEditor() {
         subPopup?.dismiss()
         if (selectedKey != null) {
@@ -279,22 +285,11 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val large = ScreenProfile.isLarge(this)
         val landscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
         val g = Prefs.geometry(this, large, landscape)
-        keyboardView.theme = KeyboardTheme.current(this)
-        keyboardView.numberLeft = Prefs.numberKeysLeft(this)
+        keyboardView.applyAppearancePrefs(this)
         keyboardView.fnTab = Prefs.fnTabEnabled(this)
-        keyboardView.fontScale = Prefs.fontScalePercent(this) / 100f
-        keyboardView.keyOpacity = Prefs.keyOpacityPercent(this) / 100f
-        keyboardView.bgOpacity = Prefs.bgOpacityPercent(this) / 100f
-        keyboardView.glassType = Prefs.glassType(this)
-        keyboardView.keyGlassStrength = Prefs.keyGlassStrengthPercent(this) / 100f
-        keyboardView.bgGlassStrength = Prefs.bgGlassStrengthPercent(this) / 100f
-        keyboardView.keyRadiusDp = Prefs.keyRadiusDp(this).toFloat()
-        keyboardView.bgRadiusDp = Prefs.bgRadiusDp(this).toFloat()
-        keyboardView.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(this) / 100f
         keyboardView.heightScale = g.heightScale * ScreenProfile.heightFactor(cfg.screenHeightDp)
         keyboardView.splitGapFraction = g.gapFraction
         keyboardView.split = ScreenProfile.splitApplies(large, landscape, Prefs.splitOnLargeScreen(this), g.gapPct)
-        keyboardView.splitDuplicate = Prefs.splitDuplicateKeys(this)
         keyboardView.frame = KeyboardFrame(
             g.padLeftDp, g.padTopDp, g.padRightDp, g.padBottomDp,
             g.keyGapDp, g.rowGapDp, g.numHeightScale, g.numRowGapDp, g.hitShifts, g.spaceRowScale,

@@ -227,7 +227,7 @@ object Prefs {
     fun setFontScalePercent(context: Context, pct: Int) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putInt(KEY_FONT_SCALE, pct.coerceIn(FONT_SCALE_MIN, FONT_SCALE_MAX)).apply()
-    private const val KEY_DOUBLE_TAP_MS = "double_tap_ms"
+    const val KEY_DOUBLE_TAP_MS = "double_tap_ms"
     const val KEY_REPEAT_CPS = "repeat_cps"
 
     /** 지우기 키를 꾹 누를 때 초당 지워지는 글자 수 (기본 22) */
@@ -239,7 +239,7 @@ object Prefs {
     fun setRepeatCps(context: Context, cps: Int) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putInt(KEY_REPEAT_CPS, Timing.snapRepeatCps(cps)).apply()
-    private const val KEY_LONG_PRESS_MS = "long_press_ms"
+    const val KEY_LONG_PRESS_MS = "long_press_ms"
 
     /** 단모음 연타 기준: 이 시간 안에 같은 키를 다시 치면 쌍자음·쌍모음 (기본 0.35초) */
     fun doubleTapMs(context: Context): Long =

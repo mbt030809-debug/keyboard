@@ -2732,8 +2732,24 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return best
     }
 
+    /** 공통 외관·배치 설정(Prefs)을 키보드 뷰에 한 번에 반영한다 (미리보기·편집 화면 중복 제거) */
+    fun applyAppearancePrefs(ctx: Context) {
+        theme = KeyboardTheme.current(ctx)
+        numberLeft = com.mbt.keyboard.settings.Prefs.numberKeysLeft(ctx)
+        leftNumberDarkStrength = com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx) / 100f
+        fontScale = com.mbt.keyboard.settings.Prefs.fontScalePercent(ctx) / 100f
+        keyOpacity = com.mbt.keyboard.settings.Prefs.keyOpacityPercent(ctx) / 100f
+        bgOpacity = com.mbt.keyboard.settings.Prefs.bgOpacityPercent(ctx) / 100f
+        glassType = com.mbt.keyboard.settings.Prefs.glassType(ctx)
+        keyGlassStrength = com.mbt.keyboard.settings.Prefs.keyGlassStrengthPercent(ctx) / 100f
+        bgGlassStrength = com.mbt.keyboard.settings.Prefs.bgGlassStrengthPercent(ctx) / 100f
+        keyRadiusDp = com.mbt.keyboard.settings.Prefs.keyRadiusDp(ctx).toFloat()
+        bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
+        splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
+    }
+
     override fun onDetachedFromWindow() {
-        handler.removeCallbacks(clearMessage)
+        handler.removeCallbacksAndMessages(null)
         for (i in 0 until pointers.size()) pointers.valueAt(i).cancelTimers()
         super.onDetachedFromWindow()
     }
