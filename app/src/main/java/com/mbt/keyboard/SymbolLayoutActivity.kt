@@ -491,7 +491,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                         started = true
                         v.startDragAndDrop(
                             ClipData.newPlainText("symbol", symbol),
-                            View.DragShadowBuilder(v),
+                            makeSymbolDragShadow(symbol),
                             DragPayload.FromSlot(keyLabel, index, symbol),
                             0,
                         )
@@ -583,7 +583,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                             subPopup?.dismiss()
                             v.startDragAndDrop(
                                 ClipData.newPlainText("symbol", group[0]),
-                                View.DragShadowBuilder(v),
+                                makeSymbolDragShadow(group[0]),
                                 DragPayload.FromList(group),
                                 0,
                             )
@@ -600,6 +600,32 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 }
             }
             symbolGrid.addView(box)
+        }
+    }
+
+    /** 드래그 중 손가락을 정확히 따라다니는 선명한 특수문자 칩 섀도우를 직접 그린다 */
+    private fun makeSymbolDragShadow(symbol: String): View.DragShadowBuilder {
+        val w = dp(56)
+        val h = dp(48)
+        val accentCol = getColor(R.color.brand)
+        return object : View.DragShadowBuilder() {
+            override fun onProvideShadowMetrics(outShadowSize: android.graphics.Point, outShadowTouchPoint: android.graphics.Point) {
+                outShadowSize.set(w, h)
+                outShadowTouchPoint.set(w / 2, h / 2)
+            }
+
+            override fun onDrawShadow(canvas: android.graphics.Canvas) {
+                val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+                val rect = android.graphics.RectF(dp(2).toFloat(), dp(2).toFloat(), (w - dp(2)).toFloat(), (h - dp(2)).toFloat())
+                val r = 14f * density
+                p.color = accentCol
+                canvas.drawRoundRect(rect, r, r, p)
+                p.color = Color.WHITE
+                p.textSize = 20f * density
+                p.textAlign = android.graphics.Paint.Align.CENTER
+                val y = rect.centerY() - (p.fontMetrics.ascent + p.fontMetrics.descent) / 2f
+                canvas.drawText(symbol, rect.centerX(), y, p)
+            }
         }
     }
 
