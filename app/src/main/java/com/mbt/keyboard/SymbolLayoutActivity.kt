@@ -33,29 +33,26 @@ import com.mbt.keyboard.settings.ScreenProfile
 import kotlin.math.hypot
 
 /**
- * 특수문자 자유 배치 화면 (100% 드래그앤드롭).
- * - 위쪽: 실제 키보드 미리보기 (문자키 · 숫자키 1~0 · , · . 키)
- * - 중간(키 터치 시): 선택된 키의 메인 + 서브 특수문자 바 (각 기호를 아래 리스트로 끌어 제거 / 리스트에서 메인·보조 칸으로 끌어 배치)
- * - 아래쪽: 자주 쓰는 순으로 정렬된 동일 크기의 특수문자 리스트
- * - 상단 모드 칩(메인 / 보조): 키보드 키에 바로 드롭할 때 메인으로 넣을지 보조로 추가할지 선택
+ * 특수문자 자유 배치 화면 (단일 편집 창 드래그앤드롭).
+ * - 위쪽 키보드: 키 선택 전용 (문자키·숫자키·,·. 터치 시 해당 키의 [메인/보조] 편집 창이 열림, 다른 키/빈 공간 터치 시 전환·접힘)
+ * - 편집 창([메인] / [보조] 칸): 아래 리스트에서 끌어다 넣기, 편집 창의 기호를 아래 리스트로 끌어 빼기 (이 창에서만 상호작용)
+ * - 아래쪽 리스트: 자주 쓰는 순 특수문자 (터치 시 서브 기호 미리보기, 끌어다 편집 창에 배치)
  */
 class SymbolLayoutActivity : AppCompatActivity() {
 
     private sealed class DragPayload {
         data class FromList(val group: List<String>) : DragPayload()
-        data class FromKey(val keyLabel: String, val group: List<String>) : DragPayload()
         data class FromSlot(val keyLabel: String, val index: Int, val symbol: String) : DragPayload()
     }
 
     private lateinit var keyboardView: KeyboardView
-    private lateinit var selectedBar: LinearLayout
+    private lateinit var editorPanel: LinearLayout
     private lateinit var symbolGrid: GridLayout
     private lateinit var listScroll: ScrollView
     private lateinit var emptyHint: TextView
 
     private var overrides: MutableMap<String, List<String>> = LinkedHashMap()
     private var showEnglish = false
-    private var dropAsSub = false
     private var selectedKey: String? = null
     private var subPopup: PopupWindow? = null
 
@@ -70,6 +67,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(getColor(R.color.surface_page))
+            setOnClickListener { collapseEditor() }
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
@@ -82,6 +80,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(6))
+            setOnClickListener { collapseEditor() }
         }
         val btnBack = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = "←"
@@ -112,28 +111,19 @@ class SymbolLayoutActivity : AppCompatActivity() {
         topBar.addView(btnReset)
         root.addView(topBar)
 
-        // 모드(메인/보조) + 한글/영문 전환 칩
+        // 안내 + 한글/영문 전환 칩
         val subRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), 0, dp(14), dp(6))
+            setPadding(dp(16), 0, dp(16), dp(6))
+            setOnClickListener { collapseEditor() }
         }
-        val modeChips = ChipGroup(this).apply {
-            isSingleSelection = true
-            isSelectionRequired = true
+        val guide = TextView(this).apply {
+            text = "키를 터치해 메인·보조 편집 창을 여세요"
+            textSize = 12.5f
+            setTextColor(getColor(R.color.text_secondary))
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         }
-        val chipMain = Chip(this).apply { id = View.generateViewId(); text = "메인에 넣기"; isCheckable = true }
-        val chipSub = Chip(this).apply { id = View.generateViewId(); text = "보조에 넣기"; isCheckable = true }
-        modeChips.addView(chipMain)
-        modeChips.addView(chipSub)
-        dropAsSub = false
-        modeChips.check(chipMain.id)
-        modeChips.setOnCheckedStateChangeListener { _, ids ->
-            val checkedId = ids.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            dropAsSub = (checkedId == chipSub.id)
-        }
-
         val langChips = ChipGroup(this).apply {
             isSingleSelection = true
             isSelectionRequired = true
@@ -150,53 +140,56 @@ class SymbolLayoutActivity : AppCompatActivity() {
             selectedKey = null
             refreshAll()
         }
-        subRow.addView(modeChips)
+        subRow.addView(guide)
         subRow.addView(langChips)
         root.addView(subRow)
 
-        // 위쪽: 실제 키보드 설정이 그대로 적용된 미리보기
+        // 위쪽: 키 선택 전용 키보드 미리보기 (직접 드래그·드롭 비활성화)
         keyboardView = KeyboardView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(8), dp(2), dp(8), dp(6))
             }
         }
         applyKeyboardStyleAndGeometry()
-        setupKeyboardDrag()
+        setupKeyboardTapOnly()
         root.addView(keyboardView)
 
-        // 중간: 키를 터치하면 나타나는 [메인 + 보조] 상세 바 (각 기호를 끌어 리스트로 제거하거나 메인/보조에 직접 드롭)
-        selectedBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+        // 중간: 선택된 키의 [메인 / 보조] 전용 편집 창 (오직 이 창에서만 넣고 빼기 상호작용)
+        editorPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
             visibility = View.GONE
             background = GradientDrawable().apply {
-                cornerRadius = 14f * density
+                cornerRadius = 16f * density
                 setColor(getColor(R.color.surface_card))
-                setStroke(dp(1), getColor(R.color.hairline))
+                setStroke(dp(1), getColor(R.color.brand))
             }
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(12), dp(2), dp(12), dp(4))
+                setMargins(dp(12), dp(2), dp(12), dp(6))
             }
+            // 편집 창 내부 빈 곳 탭해도 접히지 않게 소비
+            setOnClickListener { }
         }
-        root.addView(selectedBar)
+        root.addView(editorPanel)
 
         // 리스트 헤더
         val listHeader = TextView(this).apply {
-            text = "특수문자 리스트 (터치: 서브 보기 · 끌어다 놓기: 배치 / 아래로 끌기: 제거)"
+            text = "특수문자 리스트 (터치: 서브 보기 · 편집 창으로 끌어 넣기 / 여기로 끌어 빼기)"
             textSize = 12f
             setTextColor(getColor(R.color.text_secondary))
             setPadding(dp(16), dp(6), dp(16), dp(4))
+            setOnClickListener { collapseEditor() }
         }
         root.addView(listHeader)
 
         emptyHint = TextView(this).apply {
-            text = "모든 기본 특수문자가 배치되어 있습니다. 키나 기호를 여기로 끌어다 놓으면 빠집니다."
+            text = "모든 기본 특수문자가 배치되어 있습니다. 편집 창의 기호를 여기로 끌어다 놓으면 빠집니다."
             textSize = 13f
             setTextColor(getColor(R.color.text_muted))
             gravity = Gravity.CENTER
             setPadding(dp(16), dp(24), dp(16), dp(24))
             visibility = View.GONE
+            setOnClickListener { collapseEditor() }
         }
 
         symbolGrid = GridLayout(this).apply {
@@ -207,6 +200,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             addView(emptyHint)
             addView(symbolGrid)
+            setOnClickListener { collapseEditor() }
         }
         listScroll = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
@@ -217,6 +211,14 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
         setContentView(root)
         refreshAll()
+    }
+
+    private fun collapseEditor() {
+        subPopup?.dismiss()
+        if (selectedKey != null) {
+            selectedKey = null
+            refreshEditorPanel()
+        }
     }
 
     private fun applyKeyboardStyleAndGeometry() {
@@ -246,241 +248,260 @@ class SymbolLayoutActivity : AppCompatActivity() {
         )
     }
 
-    private fun setupKeyboardDrag() {
+    /** 키보드는 오직 키 선택(탭)만 처리: 다른 키 탭 시 전환, 빈 공간/비배치 키 탭 시 편집 창 접기 */
+    private fun setupKeyboardTapOnly() {
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f; var downY = 0f
-        var downKey: String? = null
-        var dragStarted = false
-
-        keyboardView.setOnTouchListener { v, ev ->
+        keyboardView.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = ev.x; downY = ev.y
-                    downKey = keyboardView.charKeyLabelAt(ev.x, ev.y)
-                    dragStarted = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val key = downKey
-                    if (!dragStarted && key != null && hypot(ev.x - downX, ev.y - downY) > slop) {
-                        val group = keyboardView.assignedSymbols()[key].orEmpty()
-                        if (group.isNotEmpty()) {
-                            dragStarted = true
-                            val chip = makeDragShadowChip(group[0])
-                            v.startDragAndDrop(
-                                ClipData.newPlainText("symbol", group[0]),
-                                View.DragShadowBuilder(chip),
-                                DragPayload.FromKey(key, group),
-                                0,
-                            )
-                        }
-                    }
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    val key = downKey
-                    if (!dragStarted && key != null && hypot(ev.x - downX, ev.y - downY) <= slop) {
-                        selectedKey = key
-                        refreshSelectedBar()
+                    if (hypot(ev.x - downX, ev.y - downY) <= slop) {
+                        val key = keyboardView.charKeyLabelAt(ev.x, ev.y)
+                        selectedKey = if (key != null && key != selectedKey) key else null
+                        refreshEditorPanel()
                     }
-                    downKey = null
-                    dragStarted = false
-                    true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    downKey = null
-                    dragStarted = false
                     true
                 }
                 else -> true
             }
         }
-
-        keyboardView.setOnDragListener { _, event ->
-            when (event.action) {
-                DragEvent.ACTION_DRAG_STARTED -> true
-                DragEvent.ACTION_DRAG_LOCATION -> {
-                    keyboardView.highlightKeyLabel = keyboardView.charKeyLabelAt(event.x, event.y)
-                    true
-                }
-                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
-                    keyboardView.highlightKeyLabel = selectedKey
-                    true
-                }
-                DragEvent.ACTION_DROP -> {
-                    val targetKey = keyboardView.charKeyLabelAt(event.x, event.y) ?: return@setOnDragListener false
-                    val assigned = keyboardView.assignedSymbols()
-                    val oldGroup = assigned[targetKey].orEmpty()
-                    val handled = when (val payload = event.localState as? DragPayload) {
-                        is DragPayload.FromList -> {
-                            if (dropAsSub && oldGroup.isNotEmpty()) {
-                                val merged = (oldGroup + payload.group[0]).distinct()
-                                overrides[targetKey] = merged
-                            } else {
-                                overrides[targetKey] = payload.group
-                            }
-                            selectedKey = targetKey
-                            saveAndRefresh()
-                            true
-                        }
-                        is DragPayload.FromKey -> {
-                            if (payload.keyLabel == targetKey) return@setOnDragListener true
-                            overrides[targetKey] = payload.group
-                            overrides[payload.keyLabel] = oldGroup
-                            selectedKey = targetKey
-                            saveAndRefresh()
-                            true
-                        }
-                        is DragPayload.FromSlot -> {
-                            val srcGroup = assigned[payload.keyLabel].orEmpty().toMutableList()
-                            if (payload.index in srcGroup.indices) srcGroup.removeAt(payload.index)
-                            overrides[payload.keyLabel] = srcGroup
-                            val targetBase = if (payload.keyLabel == targetKey) srcGroup else oldGroup
-                            overrides[targetKey] = if (dropAsSub && targetBase.isNotEmpty()) {
-                                (targetBase + payload.symbol).distinct()
-                            } else {
-                                listOf(payload.symbol) + targetBase.filter { it != payload.symbol }
-                            }
-                            selectedKey = targetKey
-                            saveAndRefresh()
-                            true
-                        }
-                        null -> false
-                    }
-                    handled
-                }
-                else -> false
-            }
-        }
     }
 
+    /** 리스트 영역은 오직 편집 창(FromSlot)에서 끌어온 기호를 빼는 드롭 대상만 허용 */
     private fun setupListDropTarget() {
         listScroll.setOnDragListener { _, event ->
             when (event.action) {
-                DragEvent.ACTION_DRAG_STARTED ->
-                    event.localState is DragPayload.FromKey || event.localState is DragPayload.FromSlot
+                DragEvent.ACTION_DRAG_STARTED -> event.localState is DragPayload.FromSlot
                 DragEvent.ACTION_DROP -> {
-                    when (val payload = event.localState as? DragPayload) {
-                        is DragPayload.FromKey -> {
-                            overrides[payload.keyLabel] = emptyList()
-                            saveAndRefresh()
-                            true
-                        }
-                        is DragPayload.FromSlot -> {
-                            val cur = keyboardView.assignedSymbols()[payload.keyLabel].orEmpty().toMutableList()
-                            if (payload.index in cur.indices) {
-                                cur.removeAt(payload.index)
-                                overrides[payload.keyLabel] = cur
-                                saveAndRefresh()
-                            }
-                            true
-                        }
-                        else -> false
+                    val payload = event.localState as? DragPayload.FromSlot ?: return@setOnDragListener false
+                    val cur = keyboardView.assignedSymbols()[payload.keyLabel].orEmpty().toMutableList()
+                    if (payload.index in cur.indices) {
+                        cur.removeAt(payload.index)
+                        overrides[payload.keyLabel] = cur
+                        saveAndRefresh()
                     }
+                    true
                 }
                 else -> true
             }
         }
     }
 
-    private fun refreshSelectedBar() {
+    private fun refreshEditorPanel() {
         val key = selectedKey
         keyboardView.highlightKeyLabel = key
         if (key == null) {
-            selectedBar.visibility = View.GONE
+            editorPanel.visibility = View.GONE
             return
         }
         val group = keyboardView.assignedSymbols()[key].orEmpty()
-        selectedBar.visibility = View.VISIBLE
-        selectedBar.removeAllViews()
+        editorPanel.visibility = View.VISIBLE
+        editorPanel.removeAllViews()
 
         val textCol = getColor(R.color.text_primary)
         val subCol = getColor(R.color.text_secondary)
         val accentCol = getColor(R.color.brand)
-        val chipBg = getColor(R.color.surface_raised)
-        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        val slotBg = getColor(R.color.surface_raised)
+        val strokeCol = getColor(R.color.hairline)
 
-        val keyBadge = TextView(this).apply {
-            text = key
-            textSize = 15f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(4), dp(10), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = 8f * density
-                setColor(accentCol)
-            }
+        // 헤더 줄: 선택된 키 배지 + 안내
+        val hdr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(8))
         }
-        selectedBar.addView(keyBadge)
+        hdr.addView(TextView(this).apply {
+            text = "'$key' 키 특수문자"
+            textSize = 14f
+            setTextColor(accentCol)
+        })
+        hdr.addView(TextView(this).apply {
+            text = "  (아래에서 끌어 넣기 · 아래로 끌어 빼기)"
+            textSize = 11.5f
+            setTextColor(subCol)
+        })
+        editorPanel.addView(hdr)
 
-        val scroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(8)
-            }
-        }
-        val row = LinearLayout(this).apply {
+        // [메인] + [보조] 드롭 영역 나란히 배치
+        val slotsRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
-        if (group.isEmpty()) {
-            row.addView(TextView(this).apply {
-                text = "배치된 특수문자 없음 (아래에서 끌어다 놓으세요)"
-                textSize = 12.5f
+        // 1) 메인 드롭 칸
+        val mainZone = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = makeSlotBg(slotBg, accentCol)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(8)
+            }
+        }
+        mainZone.addView(TextView(this).apply {
+            text = "메인"
+            textSize = 11f
+            setTextColor(accentCol)
+            setPadding(0, 0, dp(6), 0)
+        })
+        if (group.isNotEmpty()) {
+            mainZone.addView(makeDraggableSlotChip(key, 0, group[0], accentCol, textCol))
+        } else {
+            mainZone.addView(TextView(this).apply {
+                text = "비어있음"
+                textSize = 12f
                 setTextColor(subCol)
             })
-        } else {
-            group.forEachIndexed { idx, sym ->
-                val tag = if (idx == 0) "메인" else "보조"
-                val item = LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    background = GradientDrawable().apply {
-                        cornerRadius = 10f * density
-                        setColor(chipBg)
-                        if (idx == 0) setStroke(dp(1), accentCol)
-                    }
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        marginEnd = dp(6)
-                    }
-                }
-                item.addView(TextView(this).apply {
-                    text = tag
-                    textSize = 10f
-                    setTextColor(if (idx == 0) accentCol else subCol)
-                    setPadding(0, 0, dp(4), 0)
-                })
-                item.addView(TextView(this).apply {
-                    text = sym
-                    textSize = 16f
-                    setTextColor(textCol)
-                })
-                var sx = 0f; var sy = 0f; var started = false
-                item.setOnTouchListener { v, ev ->
-                    when (ev.actionMasked) {
-                        MotionEvent.ACTION_DOWN -> { sx = ev.x; sy = ev.y; started = false; true }
-                        MotionEvent.ACTION_MOVE -> {
-                            if (!started && hypot(ev.x - sx, ev.y - sy) > slop / 2f) {
-                                started = true
-                                v.startDragAndDrop(
-                                    ClipData.newPlainText("symbol", sym),
-                                    View.DragShadowBuilder(v),
-                                    DragPayload.FromSlot(key, idx, sym),
-                                    0,
-                                )
+        }
+        mainZone.setOnDragListener { v, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> event.localState is DragPayload.FromList || event.localState is DragPayload.FromSlot
+                DragEvent.ACTION_DRAG_ENTERED -> { v.background = makeSlotBg(slotBg, accentCol, 2); true }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, accentCol, 1); true }
+                DragEvent.ACTION_DROP -> {
+                    val cur = keyboardView.assignedSymbols()[key].orEmpty()
+                    when (val p = event.localState as? DragPayload) {
+                        is DragPayload.FromList -> {
+                            // 기존 메인을 대체 (기존 메인은 리스트로 복귀), 기존 보조가 있으면 유지
+                            val subs = cur.drop(1).filter { it != p.group[0] }
+                            overrides[key] = (p.group + subs).distinct()
+                            saveAndRefresh()
+                            true
+                        }
+                        is DragPayload.FromSlot -> {
+                            if (p.keyLabel == key && p.index > 0) {
+                                val list = cur.toMutableList()
+                                val sym = list.removeAt(p.index)
+                                list.add(0, sym)
+                                overrides[key] = list
+                                saveAndRefresh()
                             }
                             true
                         }
-                        else -> false
+                        null -> false
                     }
                 }
-                row.addView(item)
+                else -> true
             }
         }
-        scroll.addView(row)
-        selectedBar.addView(scroll)
+        slotsRow.addView(mainZone)
+
+        // 2) 보조 드롭 칸 (가로 스크롤)
+        val subZone = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = makeSlotBg(slotBg, strokeCol)
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        subZone.addView(TextView(this).apply {
+            text = "보조"
+            textSize = 11f
+            setTextColor(subCol)
+            setPadding(0, 0, dp(6), 0)
+        })
+        val subScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        val subRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val subs = group.drop(1)
+        if (subs.isEmpty()) {
+            subRow.addView(TextView(this).apply {
+                text = "+ 끌어다 추가"
+                textSize = 12f
+                setTextColor(subCol)
+            })
+        } else {
+            subs.forEachIndexed { idx, sym ->
+                subRow.addView(makeDraggableSlotChip(key, idx + 1, sym, strokeCol, textCol))
+            }
+        }
+        subScroll.addView(subRow)
+        subZone.addView(subScroll)
+        subZone.setOnDragListener { v, event ->
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> event.localState is DragPayload.FromList || event.localState is DragPayload.FromSlot
+                DragEvent.ACTION_DRAG_ENTERED -> { v.background = makeSlotBg(slotBg, accentCol, 2); true }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> { v.background = makeSlotBg(slotBg, strokeCol, 1); true }
+                DragEvent.ACTION_DROP -> {
+                    val cur = keyboardView.assignedSymbols()[key].orEmpty()
+                    when (val p = event.localState as? DragPayload) {
+                        is DragPayload.FromList -> {
+                            overrides[key] = (cur + p.group[0]).distinct()
+                            saveAndRefresh()
+                            true
+                        }
+                        is DragPayload.FromSlot -> {
+                            if (p.keyLabel == key && p.index == 0 && cur.size > 1) {
+                                val list = cur.toMutableList()
+                                val mainSym = list.removeAt(0)
+                                list.add(mainSym)
+                                overrides[key] = list
+                                saveAndRefresh()
+                            }
+                            true
+                        }
+                        null -> false
+                    }
+                }
+                else -> true
+            }
+        }
+        slotsRow.addView(subZone)
+        editorPanel.addView(slotsRow)
+    }
+
+    private fun makeSlotBg(fillColor: Int, strokeColor: Int, strokeDp: Int = 1) = GradientDrawable().apply {
+        cornerRadius = 12f * density
+        setColor(fillColor)
+        setStroke(dp(strokeDp), strokeColor)
+    }
+
+    private fun makeDraggableSlotChip(keyLabel: String, index: Int, symbol: String, borderCol: Int, textCol: Int): View {
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        val tv = TextView(this).apply {
+            text = symbol
+            textSize = 16f
+            setTextColor(textCol)
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(4), dp(10), dp(4))
+            background = GradientDrawable().apply {
+                cornerRadius = 9f * density
+                setColor(getColor(R.color.surface_card))
+                setStroke(dp(1), borderCol)
+            }
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginEnd = dp(6)
+            }
+        }
+        var sx = 0f; var sy = 0f; var started = false
+        tv.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { sx = ev.x; sy = ev.y; started = false; true }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!started && hypot(ev.x - sx, ev.y - sy) > slop / 2f) {
+                        started = true
+                        v.startDragAndDrop(
+                            ClipData.newPlainText("symbol", symbol),
+                            View.DragShadowBuilder(v),
+                            DragPayload.FromSlot(keyLabel, index, symbol),
+                            0,
+                        )
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        return tv
     }
 
     private fun saveAndRefresh() {
@@ -493,7 +514,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val layoutId = if (showEnglish) Layouts.EN else koId
         keyboardView.keyboardLayout = Layouts.byId(layoutId)
         keyboardView.symbolOverrides = overrides.toMap()
-        refreshSelectedBar()
+        refreshEditorPanel()
 
         val assigned = keyboardView.assignedSymbols()
         val assignedPrimaries = assigned.values.mapNotNull { it.firstOrNull() }.toSet()
@@ -530,34 +551,34 @@ class SymbolLayoutActivity : AppCompatActivity() {
                     setMargins(dp(4), dp(4), dp(4), dp(4))
                 }
             }
-            val mainTv = TextView(this).apply {
+            box.addView(TextView(this).apply {
                 text = group[0]
                 textSize = 17f
                 setTextColor(textCol)
                 gravity = Gravity.CENTER
                 maxLines = 1
-            }
-            box.addView(mainTv)
+            })
             if (group.size > 1) {
-                val subTv = TextView(this).apply {
+                box.addView(TextView(this).apply {
                     text = group.drop(1).take(3).joinToString(" ")
                     textSize = 10f
                     setTextColor(subCol)
                     gravity = Gravity.CENTER
                     maxLines = 1
-                }
-                box.addView(subTv)
+                })
             }
             val slop = ViewConfiguration.get(this).scaledTouchSlop
             var sx = 0f; var sy = 0f; var started = false
             box.setOnTouchListener { v, ev ->
                 when (ev.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        sx = ev.x; sy = ev.y; started = false
-                        true
-                    }
+                    MotionEvent.ACTION_DOWN -> { sx = ev.x; sy = ev.y; started = false; true }
                     MotionEvent.ACTION_MOVE -> {
                         if (!started && hypot(ev.x - sx, ev.y - sy) > slop / 2f) {
+                            if (selectedKey == null) {
+                                started = true
+                                Toast.makeText(this, "먼저 위 키보드에서 키를 터치해 편집 창을 여세요.", Toast.LENGTH_SHORT).show()
+                                return@setOnTouchListener true
+                            }
                             started = true
                             subPopup?.dismiss()
                             v.startDragAndDrop(
@@ -623,24 +644,6 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val y = (loc[1] - row.measuredHeight - dp(10)).coerceAtLeast(dp(24))
         pw.showAtLocation(anchor, Gravity.NO_GRAVITY, x, y)
         subPopup = pw
-    }
-
-    private fun makeDragShadowChip(label: String): View {
-        val tv = TextView(this).apply {
-            text = label
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = 12f * density
-                setColor(0xE63B5BDB.toInt())
-            }
-            setPadding(dp(14), dp(8), dp(14), dp(8))
-        }
-        val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        tv.measure(spec, spec)
-        tv.layout(0, 0, tv.measuredWidth, tv.measuredHeight)
-        return tv
     }
 
     companion object {
