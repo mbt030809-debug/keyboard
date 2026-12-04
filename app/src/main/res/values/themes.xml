@@ -40,11 +40,12 @@
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
-    <!-- One UI / M3 Expressive tonal card: generous 24dp radius, soft surface contrast, no harsh 1px outline -->
+    <!-- SEED Level 1 Glassmorphic card ($radius.r5 = 20dp, translucent surface + 1dp specular stroke) -->
     <style name="Widget.Mbt.Card" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/surface_card</item>
-        <item name="strokeWidth">0dp</item>
-        <item name="cardCornerRadius">24dp</item>
+        <item name="strokeColor">@color/glass_stroke</item>
+        <item name="strokeWidth">1dp</item>
+        <item name="cardCornerRadius">20dp</item>
         <item name="cardElevation">0dp</item>
     </style>
 

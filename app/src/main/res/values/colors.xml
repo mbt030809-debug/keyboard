@@ -3,11 +3,12 @@
     <color name="ic_bg">#1B6EF3</color>
     <color name="white">#FFFFFF</color>
 
-    <!-- One UI / Material 3 calm tonal surfaces (Light) -->
-    <color name="surface_page">#F4F5F7</color>
-    <color name="surface_card">#FFFFFF</color>
-    <color name="surface_raised">#ECEEF2</color>
-    <color name="hairline">#120F172A</color>
+    <!-- SEED Foundations + Glassmorphism tonal surfaces (Light) -->
+    <color name="surface_page">#ECF0F6</color>
+    <color name="surface_card">#B8FFFFFF</color>
+    <color name="surface_raised">#85E6ECF5</color>
+    <color name="glass_stroke">#99FFFFFF</color>
+    <color name="hairline">#1A0F172A</color>
 
     <!-- Text roles -->
     <color name="text_primary">#181B20</color>

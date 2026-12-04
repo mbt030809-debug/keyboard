@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- One UI / Material 3 calm tonal surfaces (Dark) -->
-    <color name="surface_page">#121417</color>
-    <color name="surface_card">#1C1F24</color>
-    <color name="surface_raised">#262A31</color>
-    <color name="hairline">#14FFFFFF</color>
+    <!-- SEED Foundations + Glassmorphism tonal surfaces (Dark) -->
+    <color name="surface_page">#10141C</color>
+    <color name="surface_card">#991E2430</color>
+    <color name="surface_raised">#882A3140</color>
+    <color name="glass_stroke">#26FFFFFF</color>
+    <color name="hairline">#18FFFFFF</color>
 
     <!-- Text roles -->
     <color name="text_primary">#ECEFF4</color>

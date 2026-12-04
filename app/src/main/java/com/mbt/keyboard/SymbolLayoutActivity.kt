@@ -67,7 +67,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(getColor(R.color.surface_page))
+            setBackgroundResource(R.drawable.bg_glass_canvas)
             setOnClickListener { collapseEditor() }
         }
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -211,9 +211,9 @@ class SymbolLayoutActivity : AppCompatActivity() {
             visibility = View.GONE
             elevation = 12f * density
             background = GradientDrawable().apply {
-                cornerRadius = 24f * density
+                cornerRadius = 20f * density
                 setColor(getColor(R.color.surface_card))
-                setStroke(dp(1), getColor(R.color.hairline))
+                setStroke(dp(1), getColor(R.color.glass_stroke))
             }
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
                 setMargins(dp(8), dp(8), dp(8), dp(8))
@@ -596,6 +596,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 background = GradientDrawable().apply {
                     cornerRadius = 16f * density
                     setColor(cardBg)
+                    setStroke(dp(1), getColor(R.color.glass_stroke))
                 }
                 layoutParams = GridLayout.LayoutParams().apply {
                     width = 0

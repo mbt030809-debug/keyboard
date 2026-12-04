@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <!-- SEED Level 0 (layer-basement): soft ambient gradient for glassmorphism depth -->
+    <gradient
+        android:angle="135"
+        android:startColor="#E8EEF6"
+        android:centerColor="#F2F4F8"
+        android:endColor="#E6EBF3"
+        android:type="linear" />
+</shape>
