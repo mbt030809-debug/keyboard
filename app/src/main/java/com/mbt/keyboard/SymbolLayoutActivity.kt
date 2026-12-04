@@ -11,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -54,6 +55,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
     private var overrides: MutableMap<String, List<String>> = LinkedHashMap()
     private var showEnglish = false
     private var selectedKey: String? = null
+    private var selectedKeyY: Float = 0f
     private var subPopup: PopupWindow? = null
 
     private val density get() = resources.displayMetrics.density
@@ -144,33 +146,37 @@ class SymbolLayoutActivity : AppCompatActivity() {
         subRow.addView(langChips)
         root.addView(subRow)
 
-        // 위쪽: 키 선택 전용 키보드 미리보기 (직접 드래그·드롭 비활성화)
-        keyboardView = KeyboardView(this).apply {
+        // 위쪽: 키 선택 전용 키보드 미리보기 + 그 위에 겹쳐 뜨는 [메인 / 보조] 편집 팝업
+        val keyboardFrame = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                 setMargins(dp(8), dp(2), dp(8), dp(6))
             }
         }
+        keyboardView = KeyboardView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
         applyKeyboardStyleAndGeometry()
         setupKeyboardTapOnly()
-        root.addView(keyboardView)
+        keyboardFrame.addView(keyboardView)
 
-        // 중간: 선택된 키의 [메인 / 보조] 전용 편집 창 (오직 이 창에서만 넣고 빼기 상호작용)
         editorPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(10))
             visibility = View.GONE
+            elevation = 10f * density
             background = GradientDrawable().apply {
                 cornerRadius = 16f * density
                 setColor(getColor(R.color.surface_card))
                 setStroke(dp(1), getColor(R.color.brand))
             }
-            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(12), dp(2), dp(12), dp(6))
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
+                setMargins(dp(8), dp(8), dp(8), dp(8))
             }
             // 편집 창 내부 빈 곳 탭해도 접히지 않게 소비
             setOnClickListener { }
         }
-        root.addView(editorPanel)
+        keyboardFrame.addView(editorPanel)
+        root.addView(keyboardFrame)
 
         // 리스트 헤더
         val listHeader = TextView(this).apply {
@@ -261,6 +267,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP -> {
                     if (hypot(ev.x - downX, ev.y - downY) <= slop) {
                         val key = keyboardView.charKeyLabelAt(ev.x, ev.y)
+                        selectedKeyY = ev.y
                         selectedKey = if (key != null && key != selectedKey) key else null
                         refreshEditorPanel()
                     }
@@ -299,7 +306,13 @@ class SymbolLayoutActivity : AppCompatActivity() {
             return
         }
         val group = keyboardView.assignedSymbols()[key].orEmpty()
+        // 터치한 키가 키보드 위쪽 절반이면 팝업을 아래쪽에, 아래쪽 절반이면 위쪽에 띄워 선택한 키가 가려지지 않게 함
+        val lp = editorPanel.layoutParams as FrameLayout.LayoutParams
+        val wantBottom = keyboardView.height > 0 && selectedKeyY < keyboardView.height * 0.5f
+        lp.gravity = if (wantBottom) Gravity.BOTTOM else Gravity.TOP
+        editorPanel.layoutParams = lp
         editorPanel.visibility = View.VISIBLE
+        editorPanel.bringToFront()
         editorPanel.removeAllViews()
 
         val textCol = getColor(R.color.text_primary)
@@ -603,20 +616,23 @@ class SymbolLayoutActivity : AppCompatActivity() {
         }
     }
 
-    /** 드래그 중 손가락을 정확히 따라다니는 선명한 특수문자 칩 섀도우를 직접 그린다 */
+    /** 드래그 중 손가락 위쪽(가려지지 않는 위치)을 선명하게 따라다니는 특수문자 칩 섀도우 */
     private fun makeSymbolDragShadow(symbol: String): View.DragShadowBuilder {
-        val w = dp(56)
-        val h = dp(48)
+        val w = dp(58)
+        val chipH = dp(48)
+        val lift = dp(44)
+        val h = chipH + lift
         val accentCol = getColor(R.color.brand)
         return object : View.DragShadowBuilder() {
             override fun onProvideShadowMetrics(outShadowSize: android.graphics.Point, outShadowTouchPoint: android.graphics.Point) {
                 outShadowSize.set(w, h)
-                outShadowTouchPoint.set(w / 2, h / 2)
+                // 터치 지점을 섀도우 맨 아래쪽에 두어 특수문자 칩이 손가락 위쪽을 따라가게 함
+                outShadowTouchPoint.set(w / 2, h - dp(4))
             }
 
             override fun onDrawShadow(canvas: android.graphics.Canvas) {
                 val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-                val rect = android.graphics.RectF(dp(2).toFloat(), dp(2).toFloat(), (w - dp(2)).toFloat(), (h - dp(2)).toFloat())
+                val rect = android.graphics.RectF(dp(2).toFloat(), dp(2).toFloat(), (w - dp(2)).toFloat(), (chipH - dp(2)).toFloat())
                 val r = 14f * density
                 p.color = accentCol
                 canvas.drawRoundRect(rect, r, r, p)
