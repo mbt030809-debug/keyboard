@@ -61,31 +61,41 @@ class ResizeOverlayView(
         }
 
     private val d = resources.displayMetrics.density
-    // 글래스모피즘 슬레이트 테마와 조화로운 저채도·반투명 가이드 팔레트
-    private val accent = 0xCC4B6B94.toInt()
-    private val padAccent = 0xCC6E6A94.toInt()
-    private val tabAccent = 0xCC4F7D6E.toInt()
-    private val hitAccent = 0xCC9A7058.toInt()
-    private val highlightColor = 0xFF6B93C4.toInt()
+    // 글래스모피즘 슬레이트 테마와 조화로운 저채도·반투명 가이드 팔레트 (비선택은 은은하게, 선택은 글로우 실선+링으로 명확하게)
+    private val accent = 0x8C4B6B94.toInt()
+    private val padAccent = 0x8C6E6A94.toInt()
+    private val tabAccent = 0x8C4F7D6E.toInt()
+    private val hitAccent = 0x8C9A7058.toInt()
+    private val highlightColor = 0xFF7FAEE0.toInt()
+    private val highlightHalo = 0x4D7FAEE0.toInt()
 
     private val dashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.6f * d
+        strokeWidth = 1.5f * d
         strokeCap = Paint.Cap.ROUND
         pathEffect = DashPathEffect(floatArrayOf(6 * d, 4.5f * d), 0f)
     }
+    private val hiGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 7.5f * d
+        strokeCap = Paint.Cap.ROUND
+        color = highlightHalo
+    }
     private val hiDashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.4f * d
+        strokeWidth = 3.0f * d
         strokeCap = Paint.Cap.ROUND
         color = highlightColor
-        pathEffect = DashPathEffect(floatArrayOf(7 * d, 4 * d), 0f)
+    }
+    private val handleHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = highlightHalo
     }
     private val handleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.8f * d
-        color = 0xE6FFFFFF.toInt()
+        strokeWidth = 2.2f * d
+        color = 0xF2FFFFFF.toInt()
     }
 
     private var dragTarget = Target.NONE
@@ -115,10 +125,18 @@ class ResizeOverlayView(
     private fun tabRect(): RectF = RectF(fnTab.left.toFloat(), fnTab.top.toFloat(), fnTab.right.toFloat(), fnTab.bottom.toFloat())
 
     private fun drawHandle(canvas: Canvas, cx: Float, cy: Float, baseColor: Int, selected: Boolean, radiusDp: Float = 8f) {
-        val r = (if (selected) radiusDp + 2f else radiusDp) * d
+        val r = (if (selected) radiusDp + 3.5f else radiusDp) * d
+        if (selected) {
+            canvas.drawCircle(cx, cy, r + 5f * d, handleHaloPaint)
+        }
         handleFill.color = if (selected) highlightColor else baseColor
         canvas.drawCircle(cx, cy, r, handleFill)
         canvas.drawCircle(cx, cy, r, handleStroke)
+    }
+
+    private fun drawSelectedLine(canvas: Canvas, x1: Float, y1: Float, x2: Float, y2: Float) {
+        canvas.drawLine(x1, y1, x2, y2, hiGlowPaint)
+        canvas.drawLine(x1, y1, x2, y2, hiDashPaint)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -128,16 +146,20 @@ class ResizeOverlayView(
         when (activePage) {
             0 -> {
                 dashPaint.color = accent
-                canvas.drawLine(hr.left + d, hr.top + d, hr.right - d, hr.top + d, if (selectedTarget == Target.KB_HEIGHT) hiDashPaint else dashPaint)
+                if (selectedTarget == Target.KB_HEIGHT) {
+                    drawSelectedLine(canvas, hr.left + d, hr.top + d, hr.right - d, hr.top + d)
+                } else {
+                    canvas.drawLine(hr.left + d, hr.top + d, hr.right - d, hr.top + d, dashPaint)
+                }
                 val outTopX = hr.left + hr.width() * 0.18f
                 drawHandle(canvas, outTopX, hr.top + 2 * d, accent, selectedTarget == Target.KB_HEIGHT)
                 val kr = keysRect(hr, g)
                 dashPaint.color = padAccent
                 canvas.drawRect(kr, dashPaint)
-                if (selectedTarget == Target.PAD_LEFT) canvas.drawLine(kr.left, kr.top, kr.left, kr.bottom, hiDashPaint)
-                if (selectedTarget == Target.PAD_RIGHT) canvas.drawLine(kr.right, kr.top, kr.right, kr.bottom, hiDashPaint)
-                if (selectedTarget == Target.PAD_TOP) canvas.drawLine(kr.left, kr.top, kr.right, kr.top, hiDashPaint)
-                if (selectedTarget == Target.PAD_BOTTOM) canvas.drawLine(kr.left, kr.bottom, kr.right, kr.bottom, hiDashPaint)
+                if (selectedTarget == Target.PAD_LEFT) drawSelectedLine(canvas, kr.left, kr.top, kr.left, kr.bottom)
+                if (selectedTarget == Target.PAD_RIGHT) drawSelectedLine(canvas, kr.right, kr.top, kr.right, kr.bottom)
+                if (selectedTarget == Target.PAD_TOP) drawSelectedLine(canvas, kr.left, kr.top, kr.right, kr.top)
+                if (selectedTarget == Target.PAD_BOTTOM) drawSelectedLine(canvas, kr.left, kr.bottom, kr.right, kr.bottom)
                 drawHandle(canvas, kr.left, kr.centerY(), padAccent, selectedTarget == Target.PAD_LEFT, 7.5f)
                 drawHandle(canvas, kr.right, kr.centerY(), padAccent, selectedTarget == Target.PAD_RIGHT, 7.5f)
                 drawHandle(canvas, kr.centerX(), kr.top, padAccent, selectedTarget == Target.PAD_TOP, 7.5f)
