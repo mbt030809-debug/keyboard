@@ -3,17 +3,17 @@
     <color name="ic_bg">#1B6EF3</color>
     <color name="white">#FFFFFF</color>
 
-    <!-- SEED Foundations + Glassmorphism tonal surfaces (Light) -->
-    <color name="surface_page">#ECF0F6</color>
-    <color name="surface_card">#B8FFFFFF</color>
-    <color name="surface_raised">#85E6ECF5</color>
-    <color name="glass_stroke">#99FFFFFF</color>
-    <color name="hairline">#1A0F172A</color>
+    <!-- SEED Foundations + Glassmorphism low-luminance surfaces (Light: white reserved for specular reflection only) -->
+    <color name="surface_page">#D4DCE6</color>
+    <color name="surface_card">#99E1E6EE</color>
+    <color name="surface_raised">#88C7D0DD</color>
+    <color name="glass_stroke">#B8FFFFFF</color>
+    <color name="hairline">#180F172A</color>
 
-    <!-- Text roles -->
-    <color name="text_primary">#181B20</color>
-    <color name="text_secondary">#5C626E</color>
-    <color name="text_muted">#848B98</color>
+    <!-- Text roles (softened contrast) -->
+    <color name="text_primary">#1F2530</color>
+    <color name="text_secondary">#4F5866</color>
+    <color name="text_muted">#707988</color>
 
     <!-- Calm muted slate-blue accent -->
     <color name="brand">#3D5A80</color>

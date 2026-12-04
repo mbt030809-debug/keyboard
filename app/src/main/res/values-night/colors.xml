@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- SEED Foundations + Glassmorphism tonal surfaces (Dark) -->
-    <color name="surface_page">#10141C</color>
-    <color name="surface_card">#991E2430</color>
-    <color name="surface_raised">#882A3140</color>
-    <color name="glass_stroke">#26FFFFFF</color>
-    <color name="hairline">#18FFFFFF</color>
+    <!-- SEED Foundations + Glassmorphism low-luminance surfaces (Dark: white reserved for specular reflection only) -->
+    <color name="surface_page">#11151D</color>
+    <color name="surface_card">#8C1B212C</color>
+    <color name="surface_raised">#80242B38</color>
+    <color name="glass_stroke">#22FFFFFF</color>
+    <color name="hairline">#14FFFFFF</color>
 
-    <!-- Text roles -->
-    <color name="text_primary">#ECEFF4</color>
-    <color name="text_secondary">#A0A7B4</color>
-    <color name="text_muted">#787F8C</color>
+    <!-- Text roles (softened luminance, no harsh pure white) -->
+    <color name="text_primary">#C9D0DB</color>
+    <color name="text_secondary">#8C95A4</color>
+    <color name="text_muted">#666F7E</color>
 
     <!-- Calm muted slate-blue accent (Dark) -->
     <color name="brand">#98B2D1</color>

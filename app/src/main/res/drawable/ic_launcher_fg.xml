@@ -51,17 +51,17 @@
         </aapt:attr>
     </path>
 
-    <!-- Row 1: 4 bright frosted ice-white keycaps -->
+    <!-- Row 1: 4 muted frosted silver-slate keycaps -->
     <path
-        android:fillColor="#EBEFF4FF"
+        android:fillColor="#D4C2CEDE"
         android:pathData="M32.5,40.5 L38.5,40.5 A3,3 0 0,1 41.5,43.5 L41.5,46.5 A3,3 0 0,1 38.5,49.5 L32.5,49.5 A3,3 0 0,1 29.5,46.5 L29.5,43.5 A3,3 0 0,1 32.5,40.5 Z
                           M45.5,40.5 L51.5,40.5 A3,3 0 0,1 54.5,43.5 L54.5,46.5 A3,3 0 0,1 51.5,49.5 L45.5,49.5 A3,3 0 0,1 42.5,46.5 L42.5,43.5 A3,3 0 0,1 45.5,40.5 Z
                           M58.5,40.5 L64.5,40.5 A3,3 0 0,1 67.5,43.5 L67.5,46.5 A3,3 0 0,1 64.5,49.5 L58.5,49.5 A3,3 0 0,1 55.5,46.5 L55.5,43.5 A3,3 0 0,1 58.5,40.5 Z
                           M71.5,40.5 L75.5,40.5 A3,3 0 0,1 78.5,43.5 L78.5,46.5 A3,3 0 0,1 75.5,49.5 L71.5,49.5 A3,3 0 0,1 68.5,46.5 L68.5,43.5 A3,3 0 0,1 71.5,40.5 Z" />
 
-    <!-- Row 2: 4 soft lavender-white keycaps -->
+    <!-- Row 2: 4 soft muted slate keycaps -->
     <path
-        android:fillColor="#DDDDE4FA"
+        android:fillColor="#C8B2C0D4"
         android:pathData="M32.5,51.5 L38.5,51.5 A3,3 0 0,1 41.5,54.5 L41.5,57.5 A3,3 0 0,1 38.5,60.5 L32.5,60.5 A3,3 0 0,1 29.5,57.5 L29.5,54.5 A3,3 0 0,1 32.5,51.5 Z
                           M45.5,51.5 L51.5,51.5 A3,3 0 0,1 54.5,54.5 L54.5,57.5 A3,3 0 0,1 51.5,60.5 L45.5,60.5 A3,3 0 0,1 42.5,57.5 L42.5,54.5 A3,3 0 0,1 45.5,51.5 Z
                           M58.5,51.5 L64.5,51.5 A3,3 0 0,1 67.5,54.5 L67.5,57.5 A3,3 0 0,1 64.5,60.5 L58.5,60.5 A3,3 0 0,1 55.5,57.5 L55.5,54.5 A3,3 0 0,1 58.5,51.5 Z
@@ -72,9 +72,9 @@
         android:fillColor="#D6B2BFE8"
         android:pathData="M32.5,62.5 L36.5,62.5 A3,3 0 0,1 39.5,65.5 L39.5,66.5 A3,3 0 0,1 36.5,69.5 L32.5,69.5 A3,3 0 0,1 29.5,66.5 L29.5,65.5 A3,3 0 0,1 32.5,62.5 Z" />
 
-    <!-- Row 3 center: luminous pearl spacebar -->
+    <!-- Row 3 center: muted frosted silver spacebar -->
     <path
-        android:fillColor="#F0EEF3FF"
+        android:fillColor="#D8C4D0E0"
         android:pathData="M45,62.5 L62,62.5 A3.5,3.5 0 0,1 65.5,66 L65.5,66 A3.5,3.5 0 0,1 62,69.5 L45,69.5 A3.5,3.5 0 0,1 41.5,66 L41.5,66 A3.5,3.5 0 0,1 45,62.5 Z" />
 
     <!-- Row 3 right: calm glacial slate-blue accent Enter key -->
