@@ -191,12 +191,11 @@ class ResizePane(
                     val max = Prefs.NUB_OFFSET_MAX
                     fun nx() = Prefs.nubOffsetX(context, nubEnglish, large, landscape)
                     fun ny() = Prefs.nubOffsetY(context, nubEnglish, large, landscape)
-                    addSplitSwitch(View.generateViewId(), R.string.nub_edit_english, nubEnglish) { nubEnglish = it; previewContainer.post { refresh(); showPage(pageIndex) } }
                     addStepper(R.string.nub_pos_x,
-                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx() + it * 4, ny()) }, { "${nx()}dp" },
+                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx() + it * 2, ny()) }, { "${nx()}dp" },
                         { nx() > -max }, { nx() < max })
                     addStepper(R.string.nub_pos_y,
-                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx(), ny() + it * 4) }, { "${ny()}dp" },
+                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx(), ny() + it * 2) }, { "${ny()}dp" },
                         { ny() > -max }, { ny() < max })
                 }
             },
@@ -234,6 +233,17 @@ class ResizePane(
         )
 
         val chips = root.findViewById<ChipGroup>(R.id.pageChips)
+        // 맨 앞 한/영 전환 버튼: 누를 때마다 미리보기 자판과 빨콩 위치 편집 대상이 바뀐다
+        val langChip = layoutInflater.inflate(R.layout.chip_page, chips, false) as Chip
+        langChip.isCheckable = false
+        fun langLabel() = if (nubEnglish) "영어" else "한글"
+        langChip.text = langLabel()
+        langChip.setOnClickListener {
+            nubEnglish = !nubEnglish
+            langChip.text = langLabel()
+            refresh(); showPage(pageIndex)
+        }
+        chips.addView(langChip)
         pages.forEachIndexed { i, page ->
             val chip = layoutInflater.inflate(R.layout.chip_page, chips, false) as Chip
             chip.id = View.generateViewId()
@@ -255,7 +265,7 @@ class ResizePane(
     fun selectPage(index: Int) {
         val i = index.coerceIn(0, pages.size - 1)
         val chips = root.findViewById<ChipGroup>(R.id.pageChips)
-        chips.check(chips.getChildAt(i).id)
+        chips.check(chips.getChildAt(i + 1).id)
         showPage(i)
     }
 
