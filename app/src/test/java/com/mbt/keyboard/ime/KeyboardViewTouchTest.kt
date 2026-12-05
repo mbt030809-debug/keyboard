@@ -27,12 +27,15 @@ class KeyboardViewTouchTest {
         var swipeSpace = 0
         var undo = 0
         var cursorSteps = 0
+        var cursorVertical = 0
+        var cursorEnds = 0
         override fun onKey(key: Key) { keys += key.label }
         override fun onText(text: String) { texts += text }
         override fun onSwipeSpace() { swipeSpace++ }
         override fun onUndoDelete() { undo++ }
         override fun onCursorMove(steps: Int) { cursorSteps += steps }
-        override fun onCursorMoveEnd() {}
+        override fun onCursorMoveVertical(steps: Int) { cursorVertical += steps }
+        override fun onCursorMoveEnd() { cursorEnds++ }
         override fun onShiftPress(down: Boolean) { shiftEvents += down }
         var enterLongPress = 0
         override fun onEnterLongPress() { enterLongPress++ }
@@ -208,35 +211,23 @@ class KeyboardViewTouchTest {
         }
     }
 
-    @Test fun swipingADoubleableKeySidewaysMovesTheCursorInsteadOfTypingTheDoubleLetter() {
-        view.swipeDouble = true
-        for (dx in listOf(90f, -90f)) {
-            rec.cursorSteps = 0; rec.texts.clear(); rec.keys.clear()
-            swipeKey("ㄱ", dx, 0f)
-            assertTrue("ㄱ ($dx)", rec.cursorSteps != 0)
-            assertTrue(rec.texts.isEmpty() && rec.keys.isEmpty())
+    @Test fun swipingAKeySidewaysNoLongerMovesTheCursor() {
+        for (swipeDouble in listOf(true, false)) {
+            view.swipeDouble = swipeDouble
+            rec.cursorSteps = 0
+            swipeKey("ㅎ", 90f, 0f)
+            assertEquals("swipeDouble=$swipeDouble", 0, rec.cursorSteps)
         }
     }
 
-    @Test fun tapStillTypesTheNormalLetterAndOtherKeysStillMoveTheCursor() {
+    @Test fun tapStillTypesTheNormalLetterWhenSwipeDoubleIsOn() {
         view.swipeDouble = true
         rec.keys.clear(); rec.texts.clear()
         downTime = SystemClock.uptimeMillis()
         val r = view.keyRects().first { it.first.label == "ㄱ" }.second
         send(ev(MotionEvent.ACTION_DOWN, Triple(0, r.centerX(), r.centerY())))
         send(ev(MotionEvent.ACTION_UP, Triple(0, r.centerX(), r.centerY())))
-        assertEquals(listOf("ㄱ"), rec.keys); assertTrue(rec.texts.isEmpty())        // 탭은 그대로
-        // 쌍자음이 없는 키(ㅎ)는 가로로 밀면 예전처럼 커서 이동
-        rec.cursorSteps = 0; rec.texts.clear()
-        swipeKey("ㅎ", 90f, 0f)
-        assertTrue(rec.cursorSteps != 0); assertTrue(rec.texts.isEmpty())
-    }
-
-    @Test fun withTheOptionOffSwipingOnAKeyKeepsMovingTheCursor() {
-        view.swipeDouble = false
-        rec.cursorSteps = 0; rec.texts.clear()
-        swipeKey("ㄱ", 90f, 0f)
-        assertTrue(rec.cursorSteps != 0); assertTrue(rec.texts.isEmpty())
+        assertEquals(listOf("ㄱ"), rec.keys); assertTrue(rec.texts.isEmpty())
     }
 
     @Test fun swipeDoubleDoesNotApplyToOtherLayoutsOrShiftedKeys() {
@@ -266,15 +257,68 @@ class KeyboardViewTouchTest {
         assertEquals(1, rec.undo)
     }
 
-    @Test fun horizontalSwipeOnLetterMovesCursorAndTypesNothing() {
+    // ---- 빨콩: 키보드 가운데 동그란 버튼을 길게 눌러 미는 커서 이동 ----
+
+    private fun nubDrag(dxDp: Float, dyDp: Float, holdMs: Long = 600): android.graphics.PointF {
+        view.trackNub = true
+        val c = view.nubCenterOrNull()!!
         downTime = SystemClock.uptimeMillis()
-        val (x, y) = center("ㅁ")
-        send(ev(MotionEvent.ACTION_DOWN, Triple(0, x, y)))
-        send(ev(MotionEvent.ACTION_MOVE, Triple(0, x + 30 * density, y)))   // 드래그 시작
-        send(ev(MotionEvent.ACTION_MOVE, Triple(0, x + 72 * density, y)))   // 42dp 더 이동 → 3칸
-        send(ev(MotionEvent.ACTION_UP, Triple(0, x + 72 * density, y)))
-        assertTrue(rec.keys.isEmpty())
+        send(ev(MotionEvent.ACTION_DOWN, Triple(0, c.x, c.y)))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(holdMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+        send(ev(MotionEvent.ACTION_MOVE, Triple(0, c.x + dxDp * density / 2, c.y + dyDp * density / 2)))
+        send(ev(MotionEvent.ACTION_MOVE, Triple(0, c.x + dxDp * density, c.y + dyDp * density)))
+        send(ev(MotionEvent.ACTION_UP, Triple(0, c.x + dxDp * density, c.y + dyDp * density)))
+        return c
+    }
+
+    @Test fun nubIsHiddenWhenTurnedOff() {
+        view.trackNub = false
+        assertEquals(null, view.nubCenterOrNull())
+    }
+
+    @Test fun longPressingTheNubAndPushingSidewaysMovesTheCursor() {
+        nubDrag(42f, 0f)
         assertEquals(3, rec.cursorSteps)
+        assertEquals(0, rec.cursorVertical)
+        assertTrue(rec.keys.isEmpty())
+        assertEquals(1, rec.cursorEnds)
+    }
+
+    @Test fun pushingTheNubUpAndDownMovesLines() {
+        nubDrag(0f, -56f)
+        assertEquals(-2, rec.cursorVertical)
+        assertEquals(0, rec.cursorSteps)
+    }
+
+    @Test fun pushingTheNubWithoutHoldingDoesNothing() {
+        view.trackNub = true
+        val c = view.nubCenterOrNull()!!
+        downTime = SystemClock.uptimeMillis()
+        send(ev(MotionEvent.ACTION_DOWN, Triple(0, c.x, c.y)))
+        send(ev(MotionEvent.ACTION_MOVE, Triple(0, c.x + 40 * density, c.y)))
+        send(ev(MotionEvent.ACTION_MOVE, Triple(0, c.x + 80 * density, c.y)))
+        send(ev(MotionEvent.ACTION_UP, Triple(0, c.x + 80 * density, c.y)))
+        assertEquals(0, rec.cursorSteps)
+        assertTrue(rec.keys.isEmpty())
+    }
+
+    @Test fun tappingTheNubTypesNothing() {
+        view.trackNub = true
+        val c = view.nubCenterOrNull()!!
+        downTime = SystemClock.uptimeMillis()
+        send(ev(MotionEvent.ACTION_DOWN, Triple(0, c.x, c.y)))
+        send(ev(MotionEvent.ACTION_UP, Triple(0, c.x, c.y)))
+        assertTrue(rec.keys.isEmpty())
+        assertEquals(0, rec.cursorSteps)
+    }
+
+    @Test fun withTheNubOffTouchingTheCenterJustTypesTheKeyBelow() {
+        view.trackNub = false
+        val (x, y) = center("ㅁ")
+        downTime = SystemClock.uptimeMillis()
+        send(ev(MotionEvent.ACTION_DOWN, Triple(0, x, y)))
+        send(ev(MotionEvent.ACTION_UP, Triple(0, x, y)))
+        assertEquals(listOf("ㅁ"), rec.keys)
     }
 
     @Test fun smallJitterWhileTappingStillTypesTheKey() {

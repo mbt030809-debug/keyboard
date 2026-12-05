@@ -9,6 +9,7 @@ import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Paint
+import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Handler
@@ -28,6 +29,7 @@ import com.mbt.keyboard.layout.Layouts
 import com.mbt.keyboard.layout.Split
 import com.mbt.keyboard.settings.Timing
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -76,8 +78,10 @@ class KeyboardView(context: Context) : View(context) {
         fun onText(text: String)
         /** 스페이스바 스와이프 */
         fun onSwipeSpace()
-        /** 글자 키 위 좌우 스와이프: 커서 이동 (음수=왼쪽, 양수=오른쪽, 절댓값=글자 수) */
+        /** 빨콩 좌우 이동: 커서 이동 (음수=왼쪽, 양수=오른쪽, 절댓값=글자 수) */
         fun onCursorMove(steps: Int)
+        /** 빨콩 상하 이동: 커서를 줄 단위로 이동 (음수=위, 양수=아래) */
+        fun onCursorMoveVertical(steps: Int) {}
         /** 커서 이동 제스처(스와이프)가 끝남 */
         fun onCursorMoveEnd()
         /** 쉬프트 키를 누름(true)/뗌(false). 누른 채로 다른 키를 치면 그 동안만 쉬프트 */
@@ -129,6 +133,10 @@ class KeyboardView(context: Context) : View(context) {
     var fontScale: Float = 1f
         set(v) { if (field != v) { field = v; invalidate() } }
     var swipeDouble: Boolean = false
+
+    /** 빨콩: 키보드 가운데의 동그란 커서 이동 버튼 (길게 누른 채 밀면 커서 이동) */
+    var trackNub: Boolean = false
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /** 꾹 누르기로 인식하는 시간 (설정 화면에서 변경) */
     var longPressMs: Long = Timing.LONG_PRESS_DEFAULT_MS
@@ -340,15 +348,29 @@ class KeyboardView(context: Context) : View(context) {
         val moaStrokes = StringBuilder()
         /** 단모음 개선판: 이 키를 밀어서 쌍자음·ㅑㅕㅛㅠ 로 바꿨다 */
         var swipeDoubleDone = false
-        /** 글자 키 위 스와이프로 커서 이동 중 */
+        /** 빨콩을 눌렀다 (키가 아니라 커서 이동 버튼에서 시작한 터치) */
+        var nub = false
+        /** 빨콩이 활성화돼 커서 이동 중 */
         var cursorDrag = false
         var dragAnchorX = 0f
+        var dragAnchorY = 0f
+        var lastX = 0f
+        var lastY = 0f
         /** 쉬프트 키를 누르고 있음 */
         var shiftHeld = false
         /** 자판이 바뀌는 등으로 손가락을 뗄 때까지 무시 */
         var ignore = false
 
         val longPress = Runnable {
+            if (nub) {
+                // 빨콩 꾹: 활성화 → 이후 손가락을 밀면 커서 이동
+                cursorDrag = true
+                dragAnchorX = lastX
+                dragAnchorY = lastY
+                haptics?.longPress()
+                invalidate()
+                return@Runnable
+            }
             val c = cell ?: return@Runnable
             if (c.key.type == KeyType.ENTER) {
                 // 엔터 꾹: 상용문구·최근기록 패널을 연다. 손가락을 뗄 때 엔터가 입력되지 않도록 이 제스처는 무시
@@ -2069,6 +2091,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 paint.alpha = 255
             }
         }
+        if (trackNub) drawNub(canvas)
         for (i in 0 until pointers.size()) pointers.valueAt(i).popup?.let { drawPopup(canvas, it) }
         for (i in 0 until pointers.size()) {
             val p = pointers.valueAt(i)
@@ -2397,6 +2420,14 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         commitHeldKeys()   // 누른 순서대로 입력: 새 손가락의 키를 보기 전에 (자판이 바뀔 수 있다) 앞 손가락의 키를 확정
         val p = Pointer(x, y)
         pointers.put(id, p)
+        if (trackNub && nubHit(x, y)) {
+            p.nub = true
+            p.lastX = x; p.lastY = y
+            haptics?.key()
+            handler.postDelayed(p.longPress, longPressMs)
+            invalidate()
+            return
+        }
         p.cell = hit(x, y)
         if (p.cell != null) haptics?.key()
         invalidateCell(p.cell)
@@ -2431,6 +2462,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     private fun onMove(p: Pointer, x: Float, y: Float) {
+        if (p.nub) { moveNub(p, x, y); return }
         if (p.ignore || p.shiftHeld) return
         // 팝업이 열린 상태: 선택 항목만 갱신
         p.popup?.let {
@@ -2485,11 +2517,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 return
             }
             // 가로 우세: 아래 커서 이동으로 넘어간다
-        }
-        // 글자 키 위에서 좌우로 밀면 커서 이동
-        if (p.cursorDrag || startsCursorDrag(p, x, y)) {
-            handleCursorDrag(p, x)
-            return
         }
         val h = hit(x, y)
         if (h !== p.cell) {
@@ -2572,30 +2599,78 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private fun degOf(dx: Float, dy: Float) =
         Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
 
-    private fun startsCursorDrag(p: Pointer, x: Float, y: Float): Boolean {
-        if (p.cell?.key?.type != KeyType.CHAR) return false
-        val dx = x - p.downX
-        val dy = y - p.downY
-        return abs(dx) > DRAG_START_DP * density && abs(dx) > abs(dy) * 1.2f
+    /** 빨콩 위의 터치인가 (눈에 보이는 원보다 조금 넉넉하게) */
+    private fun nubHit(x: Float, y: Float): Boolean {
+        val c = nubCenter() ?: return false
+        return hypot(x - c.x, y - c.y) <= NUB_HIT_DP * density
     }
 
-    private fun handleCursorDrag(p: Pointer, x: Float) {
+    /** 글자 키 영역의 정중앙 (예: 쿼티의 G·H·B 사이). 글자 키가 없으면 null */
+    private fun nubCenter(): PointF? {
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+        var any = false
+        for (c in cells) {
+            if (c.key.type != KeyType.CHAR || c.duplicate) continue
+            any = true
+            l = min(l, c.rect.left); t = min(t, c.rect.top); r = max(r, c.rect.right); b = max(b, c.rect.bottom)
+        }
+        if (!any) return null
+        nubPt.set((l + r) / 2f, (t + b) / 2f)
+        return nubPt
+    }
+
+    /** 빨콩 터치: 길게 누르기 전에 움직이면 취소, 활성화 뒤에는 미는 방향으로 커서 이동 */
+    private fun moveNub(p: Pointer, x: Float, y: Float) {
+        p.lastX = x; p.lastY = y
         if (!p.cursorDrag) {
-            p.cursorDrag = true
-            p.dragAnchorX = x
-            p.cancelTimers()
-            invalidateCell(p.cell)
-            p.cell = null          // 뗄 때 글자가 입력되지 않도록
+            if (hypot(x - p.downX, y - p.downY) > NUB_SLOP_DP * density) p.cancelTimers()
             return
         }
-        val stepPx = DRAG_STEP_DP * density
-        val steps = ((x - p.dragAnchorX) / stepPx).toInt()
-        if (steps != 0) {
-            p.dragAnchorX += steps * stepPx
-            haptics?.tick()
-            listener?.onCursorMove(steps)
+        val dx = x - p.dragAnchorX
+        val dy = y - p.dragAnchorY
+        if (abs(dx) >= abs(dy)) {
+            val stepPx = DRAG_STEP_DP * density
+            val steps = (dx / stepPx).toInt()
+            if (steps != 0) {
+                p.dragAnchorX += steps * stepPx
+                p.dragAnchorY = y
+                haptics?.tick()
+                listener?.onCursorMove(steps)
+            }
+        } else {
+            val stepPx = NUB_STEP_Y_DP * density
+            val steps = (dy / stepPx).toInt()
+            if (steps != 0) {
+                p.dragAnchorY += steps * stepPx
+                p.dragAnchorX = x
+                haptics?.tick()
+                listener?.onCursorMoveVertical(steps)
+            }
         }
     }
+
+    private val nubPt = PointF()
+
+    private fun drawNub(canvas: Canvas) {
+        val c = nubCenter() ?: return
+        var active = false
+        for (i in 0 until pointers.size()) { val q = pointers.valueAt(i); if (q.nub && q.cursorDrag) active = true }
+        val base = theme.enterKey
+        val r = NUB_R_DP * density * (if (active) 1.3f else 1f)
+        if (active) {
+            paint.color = (base and 0x00FFFFFF) or 0x40000000
+            canvas.drawCircle(c.x, c.y, r + 9f * density, paint)
+        }
+        paint.color = 0x33000000
+        canvas.drawCircle(c.x, c.y + 1.5f * density, r, paint)
+        paint.color = base or (0xFF shl 24)
+        canvas.drawCircle(c.x, c.y, r, paint)
+        paint.color = 0x59FFFFFF
+        canvas.drawCircle(c.x - r * 0.3f, c.y - r * 0.35f, r * 0.38f, paint)
+    }
+
+    /** 테스트용: 빨콩 중심 (꺼져 있으면 null) */
+    internal fun nubCenterOrNull(): PointF? = if (trackNub) nubCenter()?.let { PointF(it.x, it.y) } else null
 
     private fun onUp(id: Int) {
         val p = pointers.get(id) ?: return
@@ -2637,6 +2712,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             p.cursorDrag = false
             listener?.onCursorMoveEnd()
         }
+        if (p.nub) invalidate()
     }
 
     private fun cancelAll() {
@@ -2746,6 +2822,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         keyRadiusDp = com.mbt.keyboard.settings.Prefs.keyRadiusDp(ctx).toFloat()
         bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
         splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
+        trackNub = com.mbt.keyboard.settings.Prefs.trackNubEnabled(ctx)
     }
 
     override fun onDetachedFromWindow() {
@@ -2833,8 +2910,11 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         /** 스페이스바의 "한 EN" 표시와 🎤 아이콘을 이만큼(dp) 작게 */
         const val ICON_SHRINK_DP = 1f
 
-        const val DRAG_START_DP = 24f
         const val DRAG_STEP_DP = 14f
+        const val NUB_R_DP = 9f
+        const val NUB_HIT_DP = 18f
+        const val NUB_SLOP_DP = 10f
+        const val NUB_STEP_Y_DP = 28f
 
         /** 누르고 있으면 반복되는 키 */
         val REPEAT_TYPES = setOf(KeyType.BACKSPACE)

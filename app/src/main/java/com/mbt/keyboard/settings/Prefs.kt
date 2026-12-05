@@ -168,6 +168,15 @@ object Prefs {
             .apply()
     }
 
+    const val KEY_TRACK_NUB = "track_nub"
+
+    /** 빨콩(키보드 가운데 동그란 커서 이동 버튼) 사용 여부 (기본 켬) */
+    fun trackNubEnabled(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_TRACK_NUB, true)
+
+    fun setTrackNubEnabled(context: Context, on: Boolean) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_TRACK_NUB, on).apply()
+
     const val KEY_FN_TAB = "fn_tab"
     const val KEY_FN_TAB_ALPHA = "fn_tab_alpha_pct"
     const val FN_TAB_ALPHA_MIN = 10

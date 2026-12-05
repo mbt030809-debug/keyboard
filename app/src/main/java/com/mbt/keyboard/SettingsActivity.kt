@@ -105,6 +105,11 @@ class SettingsActivity : AppCompatActivity() {
         autoCaps.isChecked = Prefs.autoCapitalize(this)
         autoCaps.setOnCheckedChangeListener { _, on -> Prefs.setAutoCapitalize(this, on) }
 
+        // 빨콩 커서 이동: 켜고 끄는 즉시 저장
+        val trackNub = findViewById<MaterialSwitch>(R.id.switchTrackNub)
+        trackNub.isChecked = Prefs.trackNubEnabled(this)
+        trackNub.setOnCheckedChangeListener { _, on -> Prefs.setTrackNubEnabled(this, on) }
+
         buildThemePicker(findViewById(R.id.themeList))
         buildTextColorPicker(findViewById(R.id.textColorList))
 

@@ -86,7 +86,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** SharedPreferences는 리스너를 약하게만 잡으므로 필드로 들고 있어야 한다 */
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (::host.isInitialized && (key == Prefs.KEY_THEME || key == Prefs.KEY_TEXT_COLOR)) applyTheme()
-        if (::view.isInitialized && (key == Prefs.KEY_DOUBLE_TAP_MS || key == Prefs.KEY_LONG_PRESS_MS || key == Prefs.KEY_REPEAT_CPS || key == Prefs.KEY_SWIPE_DOUBLE || key == Prefs.KEY_NUMBER_LEFT || key == Prefs.KEY_LEFT_NUMBER_DARK_PCT || key == Prefs.KEY_SYMBOL_OVERRIDES || key == Prefs.KEY_FONT_SCALE || key == Prefs.KEY_FN_TAB || key == Prefs.KEY_FN_TAB_ALPHA || key == Prefs.KEY_KEY_OPACITY || key == Prefs.KEY_BG_OPACITY || key == Prefs.KEY_GLASS_TYPE || key == Prefs.KEY_KEY_GLASS_STRENGTH || key == Prefs.KEY_BG_GLASS_STRENGTH || key == Prefs.KEY_KEY_RADIUS_DP || key == Prefs.KEY_BG_RADIUS_DP)) loadTimings()
+        if (::view.isInitialized && (key == Prefs.KEY_DOUBLE_TAP_MS || key == Prefs.KEY_LONG_PRESS_MS || key == Prefs.KEY_REPEAT_CPS || key == Prefs.KEY_SWIPE_DOUBLE || key == Prefs.KEY_TRACK_NUB || key == Prefs.KEY_NUMBER_LEFT || key == Prefs.KEY_LEFT_NUMBER_DARK_PCT || key == Prefs.KEY_SYMBOL_OVERRIDES || key == Prefs.KEY_FONT_SCALE || key == Prefs.KEY_FN_TAB || key == Prefs.KEY_FN_TAB_ALPHA || key == Prefs.KEY_KEY_OPACITY || key == Prefs.KEY_BG_OPACITY || key == Prefs.KEY_GLASS_TYPE || key == Prefs.KEY_KEY_GLASS_STRENGTH || key == Prefs.KEY_BG_GLASS_STRENGTH || key == Prefs.KEY_KEY_RADIUS_DP || key == Prefs.KEY_BG_RADIUS_DP)) loadTimings()
         if (::view.isInitialized && key != null && (key.startsWith("geo_") || key == "split_on_large_screen" || key == Prefs.KEY_SPLIT_DUP)) {
             updateSplit(resources.configuration)
             applyGeometry(resources.configuration)
@@ -213,6 +213,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         view.longPressMs = Prefs.longPressMs(this)
         view.repeatIntervalMs = Timing.repeatIntervalMs(Prefs.repeatCps(this))
         view.swipeDouble = Prefs.singleSwipeDouble(this)
+        view.trackNub = Prefs.trackNubEnabled(this)
         view.numberLeft = Prefs.numberKeysLeft(this)
         view.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(this) / 100f
         view.symbolOverrides = Prefs.symbolOverrides(this)
@@ -558,15 +559,22 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         currentInputConnection?.finishComposingText()
     }
 
-    /** 글자 키 위 좌우 스와이프 → 커서 이동 */
+    /** 빨콩 좌우 이동 → 커서 이동 */
     override fun onCursorMove(steps: Int) = moveCursor(steps)
 
-    /** 조합 중인 글자를 확정한 뒤 커서를 [steps]칸 이동 (음수=왼쪽) */
-    private fun moveCursor(steps: Int) {
+    /** 빨콩 상하 이동 → 위·아래 줄로 커서 이동 */
+    override fun onCursorMoveVertical(steps: Int) = moveCursor(steps, vertical = true)
+
+    /** 조합 중인 글자를 확정한 뒤 커서를 [steps]칸 이동 (음수=왼쪽/위) */
+    private fun moveCursor(steps: Int, vertical: Boolean = false) {
         abortVoice()
         endDeletionRun()
         flushComposing()
-        val code = if (steps < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        val code = when {
+            vertical -> if (steps < 0) KeyEvent.KEYCODE_DPAD_UP else KeyEvent.KEYCODE_DPAD_DOWN
+            steps < 0 -> KeyEvent.KEYCODE_DPAD_LEFT
+            else -> KeyEvent.KEYCODE_DPAD_RIGHT
+        }
         // 쉬프트가 켜져 있으면 이동하면서 글자 선택 (쉬프트 + 방향키)
         val select = shift.state != ShiftState.OFF
         repeat(kotlin.math.abs(steps)) { if (select) sendDpadWithShift(code) else sendDownUpKeyEvents(code) }

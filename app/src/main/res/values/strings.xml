@@ -102,6 +102,9 @@
     <string name="clip_clear">기록 모두 지우기</string>
     <string name="clip_cleared">클립보드 기록을 지웠어요</string>
     <string name="english_title">영어 입력</string>
+    <string name="nub_title">빨콩 커서 이동</string>
+    <string name="nub_desc">키보드 가운데의 동그란 버튼을 길게 누른 채 상하좌우로 밀면 커서가 움직여요. 쉬프트를 켜면 이동하면서 글자가 선택돼요</string>
+    <string name="nub_switch">빨콩 사용</string>
     <string name="autocaps_switch">첫 글자 자동 대문자</string>
     <string name="autocaps_desc">영어 자판에서 문장을 시작할 때(맨 처음, 마침표·물음표·느낌표 뒤, 새 줄)에 첫 글자를 자동으로 대문자로 입력해요</string>
     <string name="timing_title">입력 타이밍</string>
