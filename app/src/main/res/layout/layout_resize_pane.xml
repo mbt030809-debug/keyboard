@@ -13,15 +13,6 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-    <com.google.android.material.chip.Chip
-        android:id="@+id/langChip"
-        style="@style/Widget.Mbt.Chip"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="4dp"
-        android:checkable="false" />
-
     <HorizontalScrollView
         android:layout_width="0dp"
         android:layout_weight="1"
@@ -32,7 +23,7 @@
             android:id="@+id/pageChips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="8dp"
+            android:paddingStart="16dp"
             android:paddingTop="8dp"
             android:paddingEnd="16dp"
             android:paddingBottom="4dp"
@@ -41,6 +32,16 @@
             app:singleLine="true"
             app:singleSelection="true" />
     </HorizontalScrollView>
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/langChip"
+        style="@style/Widget.Mbt.Chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="16dp"
+        android:layout_marginTop="4dp"
+        android:checkable="false" />
+
     </LinearLayout>
 
     <!-- 선택한 항목의 조절 컨트롤 카드 -->
