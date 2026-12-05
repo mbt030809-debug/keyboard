@@ -191,7 +191,7 @@ class ResizePane(
                     val max = Prefs.NUB_OFFSET_MAX
                     fun nx() = Prefs.nubOffsetX(context, nubEnglish, large, landscape)
                     fun ny() = Prefs.nubOffsetY(context, nubEnglish, large, landscape)
-                    addSplitSwitch(View.generateViewId(), R.string.nub_edit_english, nubEnglish) { nubEnglish = it; post { refresh(); showPage(pageIndex) } }
+                    addSplitSwitch(View.generateViewId(), R.string.nub_edit_english, nubEnglish) { nubEnglish = it; previewContainer.post { refresh(); showPage(pageIndex) } }
                     addStepper(R.string.nub_pos_x,
                         { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx() + it * 4, ny()) }, { "${nx()}dp" },
                         { nx() > -max }, { nx() < max })
@@ -431,7 +431,7 @@ class ResizePane(
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
         keyboard.applyAppearancePrefs(context)
         keyboard.symbolOverrides = Prefs.symbolOverrides(context)
-        keyboard.keyboardLayout = if (nubEnglish) Layouts.EN else Layouts.byId(Prefs.koreanLayout(context))
+        keyboard.keyboardLayout = Layouts.byId(if (nubEnglish) Layouts.EN else Prefs.koreanLayout(context))
         keyboard.heightScale = geometry.heightScale
         keyboard.splitGapFraction = geometry.gapFraction
         keyboard.split = splitActive && (large || geometry.gapPct > 0)
