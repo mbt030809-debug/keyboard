@@ -1981,6 +1981,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val dtMs = (nowMs - lastPressFrameMs).coerceIn(1L, 32L).toFloat()
         lastPressFrameMs = nowMs
         var pressAnimating = false
+        val nubLayer = if (trackNub && nubCenter() != null) canvas.saveLayer(null, null) else -1
         for (cell in cells) {
             val key = cell.key
             val target = if (isPressed(cell)) 1f else 0f
@@ -2091,7 +2092,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 paint.alpha = 255
             }
         }
-        if (trackNub) drawNub(canvas)
+        if (nubLayer >= 0) drawNubCarved(canvas, nubLayer)
         for (i in 0 until pointers.size()) pointers.valueAt(i).popup?.let { drawPopup(canvas, it) }
         for (i in 0 until pointers.size()) {
             val p = pointers.valueAt(i)
@@ -2605,17 +2606,35 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return hypot(x - c.x, y - c.y) <= NUB_HIT_DP * density
     }
 
-    /** 글자 키 영역의 정중앙 (예: 쿼티의 G·H·B 사이). 글자 키가 없으면 null */
+    /**
+     * 빨콩 위치: 글자 키 3~4개가 만나는 모서리 (쿼티의 G·H·B 사이 같은 곳).
+     * 글자 키 줄 가운데쯤의 줄 경계 y, 그 윗줄에서 가로 중앙에 가장 가까운 키 사이 틈 x. 글자 키가 없으면 null
+     */
     private fun nubCenter(): PointF? {
-        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
-        var any = false
-        for (c in cells) {
-            if (c.key.type != KeyType.CHAR || c.duplicate) continue
-            any = true
-            l = min(l, c.rect.left); t = min(t, c.rect.top); r = max(r, c.rect.right); b = max(b, c.rect.bottom)
+        val letters = cells.filter { it.key.type == KeyType.CHAR && !it.duplicate }
+        if (letters.isEmpty()) return null
+        val rows = letters.groupBy { Math.round(it.inner.top) }.toSortedMap().values.map { row -> row.sortedBy { it.inner.left } }
+        var l = Float.MAX_VALUE; var r = -Float.MAX_VALUE
+        for (c in letters) { l = min(l, c.inner.left); r = max(r, c.inner.right) }
+        val midX = (l + r) / 2f
+        if (rows.size < 2) {
+            val row = rows[0]
+            nubPt.set(midX, row.first().inner.centerY())
+            return nubPt
         }
-        if (!any) return null
-        nubPt.set((l + r) / 2f, (t + b) / 2f)
+        // 3줄이면 가운데 줄과 아래 줄 사이(G·H·B), 그 외엔 첫 두 줄 사이
+        val upperIdx = if (rows.size >= 3) 1 else 0
+        val upper = rows[upperIdx]
+        val lower = rows[upperIdx + 1]
+        val y = (upper.maxOf { it.inner.bottom } + lower.minOf { it.inner.top }) / 2f
+        var bestX = midX
+        var bestD = Float.MAX_VALUE
+        for (i in 0 until upper.size - 1) {
+            val gx = (upper[i].inner.right + upper[i + 1].inner.left) / 2f
+            val d = abs(gx - midX)
+            if (d < bestD) { bestD = d; bestX = gx }
+        }
+        nubPt.set(bestX, y)
         return nubPt
     }
 
@@ -2651,22 +2670,48 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
     private val nubPt = PointF()
 
-    private fun drawNub(canvas: Canvas) {
-        val c = nubCenter() ?: return
+    private val nubClearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+    }
+    private val nubRect = RectF()
+
+    /** 키들이 그려진 레이어에 콩 모양 구멍을 뚫어 배경이 보이게 하고, 구멍 안은 엔터 색 그라데이션으로 채운다 */
+    private fun drawNubCarved(canvas: Canvas, layer: Int) {
+        val c = nubCenter()
+        if (c == null) { canvas.restoreToCount(layer); return }
         var active = false
         for (i in 0 until pointers.size()) { val q = pointers.valueAt(i); if (q.nub && q.cursorDrag) active = true }
-        val base = theme.enterKey
-        val r = NUB_R_DP * density * (if (active) 1.3f else 1f)
+        val k = if (active) 1.25f else 1f
+        val rx = NUB_R_DP * 1.2f * density * k      // 콩 모양: 가로로 약간 긴 타원
+        val ry = NUB_R_DP * 0.95f * density * k
+        nubRect.set(c.x - rx, c.y - ry, c.x + rx, c.y + ry)
+        canvas.drawOval(nubRect, nubClearPaint)     // 키 레이어에 구멍
+        canvas.restoreToCount(layer)                // 키 레이어를 배경 위에 합성
+        val base = theme.enterKey or (0xFF shl 24)
+        val rgb = base and 0x00FFFFFF
+        val maxR = max(rx, ry)
+        paint.shader = android.graphics.RadialGradient(
+            c.x, c.y - ry * 0.25f, maxR * 1.15f,
+            intArrayOf(rgb or (0xE6 shl 24), rgb or (0x99 shl 24), rgb or (0x1A shl 24)),
+            floatArrayOf(0f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawOval(nubRect, paint)
+        paint.shader = null
+        // 안쪽으로 파인 느낌: 가장자리 얇은 어두운 테두리 + 위쪽 빛 반사
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f * density
+        paint.color = 0x40000000
+        canvas.drawOval(nubRect, paint)
+        paint.style = Paint.Style.FILL
         if (active) {
-            paint.color = (base and 0x00FFFFFF) or 0x40000000
-            canvas.drawCircle(c.x, c.y, r + 9f * density, paint)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2f * density
+            paint.color = rgb or (0x80 shl 24)
+            canvas.drawOval(RectF(nubRect).apply { inset(-4f * density, -4f * density) }, paint)
+            paint.style = Paint.Style.FILL
         }
-        paint.color = 0x33000000
-        canvas.drawCircle(c.x, c.y + 1.5f * density, r, paint)
-        paint.color = base or (0xFF shl 24)
-        canvas.drawCircle(c.x, c.y, r, paint)
-        paint.color = 0x59FFFFFF
-        canvas.drawCircle(c.x - r * 0.3f, c.y - r * 0.35f, r * 0.38f, paint)
+        paint.color = 0x40FFFFFF
+        canvas.drawOval(RectF(c.x - rx * 0.55f, c.y - ry * 0.8f, c.x + rx * 0.2f, c.y - ry * 0.2f), paint)
     }
 
     /** 테스트용: 빨콩 중심 (꺼져 있으면 null) */
