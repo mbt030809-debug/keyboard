@@ -235,8 +235,12 @@ class ResizePane(
         val chips = root.findViewById<ChipGroup>(R.id.pageChips)
         // 맨 앞 한/영 전환 버튼: 누를 때마다 미리보기 자판과 빨콩 위치 편집 대상이 바뀐다
         val langChip = root.findViewById<Chip>(R.id.langChip)
-        fun langLabel() = if (nubEnglish) "영어" else "한글"
+        fun langLabel() = if (nubEnglish) "EN" else "한"
         langChip.text = langLabel()
+        // 페이지 탭과 다른 동작(한/영 전환)임을 색으로 구분
+        langChip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(0xFFE8735A.toInt())
+        langChip.setTextColor(0xFFFFFFFF.toInt())
+        langChip.chipStrokeWidth = 0f
         langChip.setOnClickListener {
             nubEnglish = !nubEnglish
             langChip.text = langLabel()
