@@ -181,17 +181,24 @@ object Prefs {
     const val KEY_NUB_Y = "nub_y"
     const val NUB_OFFSET_MAX = 600
 
-    /** 빨콩 위치 보정(dp): 기본 위치(키 3~4개가 만나는 모서리)에서 옮긴 만큼. 음수=왼쪽/위 */
-    fun nubOffsetX(context: Context): Int =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_NUB_X, 0).coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)
+    /** 빨콩 위치 보정(dp): 기본 위치에서 옮긴 만큼. 음수=왼쪽/위. 한/영 × 펼침/접힘 × 세로/가로 8가지가 따로 저장된다 (없으면 예전 공통값) */
+    private fun nubKey(english: Boolean, large: Boolean, landscape: Boolean, axis: String) =
+        "nub_${if (english) "en" else "ko"}_${if (large) "large" else "normal"}_${if (landscape) "land" else "port"}_$axis"
 
-    fun nubOffsetY(context: Context): Int =
-        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_NUB_Y, 0).coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)
+    private fun nubOffset(context: Context, english: Boolean, large: Boolean, landscape: Boolean, axis: String, legacy: String): Int {
+        val p = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val k = nubKey(english, large, landscape, axis)
+        return (if (p.contains(k)) p.getInt(k, 0) else p.getInt(legacy, 0)).coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)
+    }
 
-    fun setNubOffset(context: Context, x: Int, y: Int) =
+    fun nubOffsetX(context: Context, english: Boolean, large: Boolean, landscape: Boolean): Int = nubOffset(context, english, large, landscape, "x", KEY_NUB_X)
+
+    fun nubOffsetY(context: Context, english: Boolean, large: Boolean, landscape: Boolean): Int = nubOffset(context, english, large, landscape, "y", KEY_NUB_Y)
+
+    fun setNubOffset(context: Context, english: Boolean, large: Boolean, landscape: Boolean, x: Int, y: Int) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_NUB_X, x.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX))
-            .putInt(KEY_NUB_Y, y.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)).apply()
+            .putInt(nubKey(english, large, landscape, "x"), x.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX))
+            .putInt(nubKey(english, large, landscape, "y"), y.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)).apply()
 
     const val KEY_FN_TAB = "fn_tab"
     const val KEY_FN_TAB_ALPHA = "fn_tab_alpha_pct"

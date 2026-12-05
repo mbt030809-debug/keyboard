@@ -37,6 +37,8 @@ class ResizePane(
 ) {
     private val large get() = ScreenProfile.isLarge(context)
     private val landscape get() = ScreenProfile.isLandscape(context)
+    /** 빨콩 위치를 편집 중인 언어 (미리보기도 이 언어 자판으로 보여 준다) */
+    private var nubEnglish = false
     private var geometry: KeyboardGeometry = Prefs.geometry(context, large, landscape).copy(xDp = 0, raiseDp = 0)
     /** 마지막으로 저장돼 있던 값. 화면에서 바꾸지 않았으면 다시 저장하지 않는다 (불러온 설정을 옛 값으로 덮지 않게) */
     private var savedGeometry = Prefs.geometry(context, large, landscape)
@@ -187,12 +189,15 @@ class ResizePane(
                 addSplitSwitch(View.generateViewId(), R.string.nub_switch, Prefs.trackNubEnabled(context)) { Prefs.setTrackNubEnabled(context, it) }
                 if (Prefs.trackNubEnabled(context)) {
                     val max = Prefs.NUB_OFFSET_MAX
+                    fun nx() = Prefs.nubOffsetX(context, nubEnglish, large, landscape)
+                    fun ny() = Prefs.nubOffsetY(context, nubEnglish, large, landscape)
+                    addSplitSwitch(View.generateViewId(), R.string.nub_edit_english, nubEnglish) { nubEnglish = it; post { refresh(); showPage(pageIndex) } }
                     addStepper(R.string.nub_pos_x,
-                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context) + it * 4, Prefs.nubOffsetY(context)) }, { "${Prefs.nubOffsetX(context)}dp" },
-                        { Prefs.nubOffsetX(context) > -max }, { Prefs.nubOffsetX(context) < max })
+                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx() + it * 4, ny()) }, { "${nx()}dp" },
+                        { nx() > -max }, { nx() < max })
                     addStepper(R.string.nub_pos_y,
-                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context), Prefs.nubOffsetY(context) + it * 4) }, { "${Prefs.nubOffsetY(context)}dp" },
-                        { Prefs.nubOffsetY(context) > -max }, { Prefs.nubOffsetY(context) < max })
+                        { Prefs.setNubOffset(context, nubEnglish, large, landscape, nx(), ny() + it * 4) }, { "${ny()}dp" },
+                        { ny() > -max }, { ny() < max })
                 }
             },
             Page(R.string.resize_page_hit, R.string.resize_title_hit, R.string.resize_badge_hit, R.string.resize_desc_hit, ResizeDiagram.Part.HIT) {
@@ -426,7 +431,7 @@ class ResizePane(
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
         keyboard.applyAppearancePrefs(context)
         keyboard.symbolOverrides = Prefs.symbolOverrides(context)
-        keyboard.keyboardLayout = Layouts.byId(Prefs.koreanLayout(context))
+        keyboard.keyboardLayout = if (nubEnglish) Layouts.EN else Layouts.byId(Prefs.koreanLayout(context))
         keyboard.heightScale = geometry.heightScale
         keyboard.splitGapFraction = geometry.gapFraction
         keyboard.split = splitActive && (large || geometry.gapPct > 0)

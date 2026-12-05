@@ -270,7 +270,7 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     var keyboardLayout: KeyboardLayout? = null
-        set(v) { field = v; dropGestures(); computeCells(); requestLayout(); invalidate() }
+        set(v) { field = v; dropGestures(); reloadNubOffset(); computeCells(); requestLayout(); invalidate() }
 
     var shiftState: ShiftState = ShiftState.OFF
         set(v) { field = v; invalidate() }
@@ -2868,8 +2868,18 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
         splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
         trackNub = com.mbt.keyboard.settings.Prefs.trackNubEnabled(ctx)
-        nubOffsetXDp = com.mbt.keyboard.settings.Prefs.nubOffsetX(ctx)
-        nubOffsetYDp = com.mbt.keyboard.settings.Prefs.nubOffsetY(ctx)
+        reloadNubOffset()
+    }
+
+    /** 빨콩 위치: 지금 언어(한/영) × 펼침/접힘 × 세로/가로에 저장된 값 */
+    fun reloadNubOffset() {
+        val ctx = context
+        val english = keyboardLayout?.hangul == false
+        val large = com.mbt.keyboard.settings.ScreenProfile.isLarge(ctx)
+        val land = com.mbt.keyboard.settings.ScreenProfile.isLandscape(ctx)
+        nubOffsetXDp = com.mbt.keyboard.settings.Prefs.nubOffsetX(ctx, english, large, land)
+        nubOffsetYDp = com.mbt.keyboard.settings.Prefs.nubOffsetY(ctx, english, large, land)
+        invalidate()
     }
 
     override fun onDetachedFromWindow() {
