@@ -188,10 +188,10 @@ class ResizePane(
                 if (Prefs.trackNubEnabled(context)) {
                     val max = Prefs.NUB_OFFSET_MAX
                     addStepper(R.string.nub_pos_x,
-                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context) + it * 2, Prefs.nubOffsetY(context)) }, { "${Prefs.nubOffsetX(context)}dp" },
+                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context) + it * 4, Prefs.nubOffsetY(context)) }, { "${Prefs.nubOffsetX(context)}dp" },
                         { Prefs.nubOffsetX(context) > -max }, { Prefs.nubOffsetX(context) < max })
                     addStepper(R.string.nub_pos_y,
-                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context), Prefs.nubOffsetY(context) + it * 2) }, { "${Prefs.nubOffsetY(context)}dp" },
+                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context), Prefs.nubOffsetY(context) + it * 4) }, { "${Prefs.nubOffsetY(context)}dp" },
                         { Prefs.nubOffsetY(context) > -max }, { Prefs.nubOffsetY(context) < max })
                 }
             },

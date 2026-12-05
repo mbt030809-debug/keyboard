@@ -179,7 +179,7 @@ object Prefs {
 
     const val KEY_NUB_X = "nub_x"
     const val KEY_NUB_Y = "nub_y"
-    const val NUB_OFFSET_MAX = 80
+    const val NUB_OFFSET_MAX = 600
 
     /** 빨콩 위치 보정(dp): 기본 위치(키 3~4개가 만나는 모서리)에서 옮긴 만큼. 음수=왼쪽/위 */
     fun nubOffsetX(context: Context): Int =

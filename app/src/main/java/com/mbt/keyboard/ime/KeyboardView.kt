@@ -2625,8 +2625,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val midX = (l + r) / 2f
         if (rows.size < 2) {
             val row = rows[0]
-            nubPt.set(midX + nubOffsetXDp * density, row.first().inner.centerY() + nubOffsetYDp * density)
-            return nubPt
+            return setNubPt(midX, row.first().inner.centerY())
         }
         // 3줄이면 가운데 줄과 아래 줄 사이(G·H·B), 그 외엔 첫 두 줄 사이
         val upperIdx = if (rows.size >= 3) 1 else 0
@@ -2640,8 +2639,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val d = abs(gx - midX)
             if (d < bestD) { bestD = d; bestX = gx }
         }
-        nubPt.set(bestX + nubOffsetXDp * density, y + nubOffsetYDp * density)
-        return nubPt
+        return setNubPt(bestX, y)
     }
 
     /** 빨콩 터치: 길게 누르기 전에 움직이면 취소, 활성화 뒤에는 미는 방향으로 커서 이동 */
@@ -2659,7 +2657,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             if (steps != 0) {
                 p.dragAnchorX += steps * stepPx
                 p.dragAnchorY = y
-                haptics?.tick()
                 listener?.onCursorMove(steps)
             }
         } else {
@@ -2668,7 +2665,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             if (steps != 0) {
                 p.dragAnchorY += steps * stepPx
                 p.dragAnchorX = x
-                haptics?.tick()
                 listener?.onCursorMoveVertical(steps)
             }
         }
@@ -2676,48 +2672,46 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
     private val nubPt = PointF()
 
+    /** 기본 위치에 설정 보정을 더하되, 키보드 전체 영역(뷰 안) 어디든 갈 수 있고 밖으로는 나가지 않는다 */
+    private fun setNubPt(baseX: Float, baseY: Float): PointF {
+        val m = NUB_R_DP * density
+        val x = (baseX + nubOffsetXDp * density).coerceIn(m, max(m, width - m))
+        val y = (baseY + nubOffsetYDp * density).coerceIn(m, max(m, height - m))
+        nubPt.set(x, y)
+        return nubPt
+    }
+
     private val nubClearPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
     }
-    private val nubRect = RectF()
 
-    /** 키들이 그려진 레이어에 콩 모양 구멍을 뚫어 배경이 보이게 하고, 구멍 안은 엔터 색 그라데이션으로 채운다 */
+    /** 키들이 그려진 레이어에 빨콩보다 한 겹 큰 원형 구멍을 뚫어 배경이 보이게 하고, 그 안에 원형 빨콩을 그린다 */
     private fun drawNubCarved(canvas: Canvas, layer: Int) {
         val c = nubCenter()
         if (c == null) { canvas.restoreToCount(layer); return }
         var active = false
         for (i in 0 until pointers.size()) { val q = pointers.valueAt(i); if (q.nub && q.cursorDrag) active = true }
-        val k = if (active) 1.25f else 1f
-        val rx = NUB_R_DP * 1.2f * density * k      // 콩 모양: 가로로 약간 긴 타원
-        val ry = NUB_R_DP * 0.95f * density * k
-        nubRect.set(c.x - rx, c.y - ry, c.x + rx, c.y + ry)
-        canvas.drawOval(nubRect, nubClearPaint)     // 키 레이어에 구멍
-        canvas.restoreToCount(layer)                // 키 레이어를 배경 위에 합성
+        val r = NUB_R_DP * density * (if (active) 1.15f else 1f)
+        canvas.drawCircle(c.x, c.y, r + NUB_GAP_DP * density, nubClearPaint)   // 키 레이어에 원형 구멍 (빨콩 둘레 여백)
+        canvas.restoreToCount(layer)                                           // 키 레이어를 배경 위에 합성
         val base = theme.enterKey or (0xFF shl 24)
         val rgb = base and 0x00FFFFFF
-        val maxR = max(rx, ry)
         paint.shader = android.graphics.RadialGradient(
-            c.x, c.y - ry * 0.25f, maxR * 1.15f,
-            intArrayOf(rgb or (0xE6 shl 24), rgb or (0x99 shl 24), rgb or (0x1A shl 24)),
-            floatArrayOf(0f, 0.62f, 1f), android.graphics.Shader.TileMode.CLAMP,
+            c.x - r * 0.25f, c.y - r * 0.3f, r * 1.4f,
+            intArrayOf(lerpColor(base, 0xFFFFFFFF.toInt(), 0.35f), base, lerpColor(base, 0xFF000000.toInt(), 0.25f)),
+            floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP,
         )
-        canvas.drawOval(nubRect, paint)
+        canvas.drawCircle(c.x, c.y, r, paint)
         paint.shader = null
-        // 안쪽으로 파인 느낌: 가장자리 얇은 어두운 테두리 + 위쪽 빛 반사
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f * density
-        paint.color = 0x40000000
-        canvas.drawOval(nubRect, paint)
-        paint.style = Paint.Style.FILL
         if (active) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * density
-            paint.color = rgb or (0x80 shl 24)
-            canvas.drawOval(RectF(nubRect).apply { inset(-4f * density, -4f * density) }, paint)
+            paint.color = rgb or (0x99 shl 24)
+            canvas.drawCircle(c.x, c.y, r + NUB_GAP_DP * density + 2f * density, paint)
             paint.style = Paint.Style.FILL
         }
-        paint.color = 0x40FFFFFF
-        canvas.drawOval(RectF(c.x - rx * 0.55f, c.y - ry * 0.8f, c.x + rx * 0.2f, c.y - ry * 0.2f), paint)
+        paint.color = 0x59FFFFFF
+        canvas.drawCircle(c.x - r * 0.3f, c.y - r * 0.35f, r * 0.3f, paint)
     }
 
     /** 테스트용: 빨콩 중심 (꺼져 있으면 null) */
@@ -2964,7 +2958,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         const val ICON_SHRINK_DP = 1f
 
         const val DRAG_STEP_DP = 14f
-        const val NUB_R_DP = 9f
+        const val NUB_R_DP = 10f
+        const val NUB_GAP_DP = 4f
         const val NUB_HIT_DP = 18f
         const val NUB_SLOP_DP = 10f
         const val NUB_STEP_Y_DP = 28f
