@@ -288,6 +288,7 @@ class SymbolLayoutActivity : AppCompatActivity() {
         val landscape = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
         val g = Prefs.geometry(this, large, landscape)
         keyboardView.applyAppearancePrefs(this)
+        keyboardView.trackNub = false   // 키 선택 전용 화면에서는 빨콩을 숨긴다
         keyboardView.fnTab = Prefs.fnTabEnabled(this)
         keyboardView.heightScale = g.heightScale * ScreenProfile.heightFactor(cfg.screenHeightDp)
         keyboardView.splitGapFraction = g.gapFraction

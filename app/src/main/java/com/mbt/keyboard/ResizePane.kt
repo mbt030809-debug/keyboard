@@ -183,6 +183,17 @@ class ResizePane(
                         { geometry = geometry.copy(fnTabYdp = geometry.fnTabYdp + it * 2).clamped() }, { "${geometry.fnTabYdp}dp" },
                         { geometry.fnTabYdp > KeyboardGeometry.FN_TAB_Y_MIN }, { geometry.fnTabYdp < KeyboardGeometry.FN_TAB_Y_MAX })
                 }
+                // 빨콩(커서 이동 버튼): 켜고 끄기 + 위치 조절 (미리보기에 바로 반영)
+                addSplitSwitch(View.generateViewId(), R.string.nub_switch, Prefs.trackNubEnabled(context)) { Prefs.setTrackNubEnabled(context, it) }
+                if (Prefs.trackNubEnabled(context)) {
+                    val max = Prefs.NUB_OFFSET_MAX
+                    addStepper(R.string.nub_pos_x,
+                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context) + it * 2, Prefs.nubOffsetY(context)) }, { "${Prefs.nubOffsetX(context)}dp" },
+                        { Prefs.nubOffsetX(context) > -max }, { Prefs.nubOffsetX(context) < max })
+                    addStepper(R.string.nub_pos_y,
+                        { Prefs.setNubOffset(context, Prefs.nubOffsetX(context), Prefs.nubOffsetY(context) + it * 2) }, { "${Prefs.nubOffsetY(context)}dp" },
+                        { Prefs.nubOffsetY(context) > -max }, { Prefs.nubOffsetY(context) < max })
+                }
             },
             Page(R.string.resize_page_hit, R.string.resize_title_hit, R.string.resize_badge_hit, R.string.resize_desc_hit, ResizeDiagram.Part.HIT) {
                 addLinkedStepper(context.getString(R.string.resize_hit0), ResizeOverlayView.Target.HIT_LINE,

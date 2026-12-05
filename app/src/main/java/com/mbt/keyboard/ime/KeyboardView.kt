@@ -138,6 +138,12 @@ class KeyboardView(context: Context) : View(context) {
     var trackNub: Boolean = false
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** 빨콩 위치 보정(dp): 기본 위치에서 옮긴 만큼 (설정의 크기·위치 > 보조키) */
+    var nubOffsetXDp: Int = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var nubOffsetYDp: Int = 0
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     /** 꾹 누르기로 인식하는 시간 (설정 화면에서 변경) */
     var longPressMs: Long = Timing.LONG_PRESS_DEFAULT_MS
 
@@ -2619,7 +2625,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val midX = (l + r) / 2f
         if (rows.size < 2) {
             val row = rows[0]
-            nubPt.set(midX, row.first().inner.centerY())
+            nubPt.set(midX + nubOffsetXDp * density, row.first().inner.centerY() + nubOffsetYDp * density)
             return nubPt
         }
         // 3줄이면 가운데 줄과 아래 줄 사이(G·H·B), 그 외엔 첫 두 줄 사이
@@ -2634,7 +2640,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val d = abs(gx - midX)
             if (d < bestD) { bestD = d; bestX = gx }
         }
-        nubPt.set(bestX, y)
+        nubPt.set(bestX + nubOffsetXDp * density, y + nubOffsetYDp * density)
         return nubPt
     }
 
@@ -2868,6 +2874,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
         splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
         trackNub = com.mbt.keyboard.settings.Prefs.trackNubEnabled(ctx)
+        nubOffsetXDp = com.mbt.keyboard.settings.Prefs.nubOffsetX(ctx)
+        nubOffsetYDp = com.mbt.keyboard.settings.Prefs.nubOffsetY(ctx)
     }
 
     override fun onDetachedFromWindow() {

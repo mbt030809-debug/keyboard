@@ -177,6 +177,22 @@ object Prefs {
     fun setTrackNubEnabled(context: Context, on: Boolean) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_TRACK_NUB, on).apply()
 
+    const val KEY_NUB_X = "nub_x"
+    const val KEY_NUB_Y = "nub_y"
+    const val NUB_OFFSET_MAX = 80
+
+    /** 빨콩 위치 보정(dp): 기본 위치(키 3~4개가 만나는 모서리)에서 옮긴 만큼. 음수=왼쪽/위 */
+    fun nubOffsetX(context: Context): Int =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_NUB_X, 0).coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)
+
+    fun nubOffsetY(context: Context): Int =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_NUB_Y, 0).coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)
+
+    fun setNubOffset(context: Context, x: Int, y: Int) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_NUB_X, x.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX))
+            .putInt(KEY_NUB_Y, y.coerceIn(-NUB_OFFSET_MAX, NUB_OFFSET_MAX)).apply()
+
     const val KEY_FN_TAB = "fn_tab"
     const val KEY_FN_TAB_ALPHA = "fn_tab_alpha_pct"
     const val FN_TAB_ALPHA_MIN = 10
