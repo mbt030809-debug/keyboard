@@ -7,8 +7,24 @@
     android:orientation="vertical">
 
     <!-- 항목 칩 바: 4dp 그리드 정렬 -->
-    <HorizontalScrollView
+    <LinearLayout
         android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+    <com.google.android.material.chip.Chip
+        android:id="@+id/langChip"
+        style="@style/Widget.Mbt.Chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="4dp"
+        android:checkable="false" />
+
+    <HorizontalScrollView
+        android:layout_width="0dp"
+        android:layout_weight="1"
         android:layout_height="wrap_content"
         android:scrollbars="none">
 
@@ -16,7 +32,7 @@
             android:id="@+id/pageChips"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="16dp"
+            android:paddingStart="8dp"
             android:paddingTop="8dp"
             android:paddingEnd="16dp"
             android:paddingBottom="4dp"
@@ -25,6 +41,7 @@
             app:singleLine="true"
             app:singleSelection="true" />
     </HorizontalScrollView>
+    </LinearLayout>
 
     <!-- 선택한 항목의 조절 컨트롤 카드 -->
     <ScrollView
