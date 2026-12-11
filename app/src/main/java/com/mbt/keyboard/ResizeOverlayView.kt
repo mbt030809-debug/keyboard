@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -13,12 +14,14 @@ import com.mbt.keyboard.ime.FnTab
 import com.mbt.keyboard.ime.KeyboardView
 import com.mbt.keyboard.settings.KeyboardGeometry
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
- * 미리보기([previewContainer]) 위에 겹쳐 그려지는 직접 드래그 & 클릭 선택 조절 오버레이.
- * - 점선이나 핸들을 터치하면 해당 항목이 하이라이트되어 아래 － ＋ 버튼으로 정밀 조절 가능
- * - 핸들을 잡고 바로 끌어당기면 실시간 드래그로도 조절 가능
+ * 미리보기([previewContainer]) 위에 겹쳐 그려지는 "직접 누르기" 오버레이 (안 A).
+ * - 미리보기에서 부위(배경 틀·글자 키·숫자·스페이스바 줄·보조탭·빨콩·갈라진 틈)를 누르면 [onPartSelected]로 알려 아래 카드에 그 부위 조절만 나온다
+ * - 처음 열 때와 빈 곳을 누를 때 누를 수 있는 부위가 잠깐 빛난다 ([glow])
+ * - 고른 부위의 점선 핸들은 끌어서 바로 조절하고, 보조탭·빨콩은 몸통을 끌어 옮긴다. 천천히 끌면 손가락의 1/4만 움직인다 ([DragGain])
  */
 @SuppressLint("ViewConstructor")
 class ResizeOverlayView(
@@ -31,6 +34,9 @@ class ResizeOverlayView(
     private val isSplitActive: () -> Boolean,
     private val getContainerWidth: () -> Int,
     private val onTargetSelected: (Target) -> Unit,
+    private val onPartSelected: (Part?) -> Unit,
+    private val getNubOffset: () -> IntArray,
+    private val setNubOffset: (Int, Int) -> Unit,
 ) : View(context) {
 
     enum class Target {
@@ -39,16 +45,19 @@ class ResizeOverlayView(
         PAD_LEFT, PAD_TOP, PAD_RIGHT, PAD_BOTTOM,
         TAB_MOVE, TAB_WIDTH, TAB_HEIGHT,
         NUM_WIDTH, SPACE_HEIGHT,
-        HIT_LINE,
+        HIT_LINE, NUB_MOVE,
     }
 
-    var activePage: Int = 0
+    /** 미리보기에서 누를 수 있는 부위. HIT(터치 인식)는 보이지 않아서 위쪽 칩으로 고른다 */
+    enum class Part { FRAME, KEYS, NUM, SPACE, TAB, NUB, SPLIT, HIT }
+
+    var part: Part? = null
         set(v) {
             field = v
             invalidate()
         }
 
-    var selectedTarget: Target = Target.KB_HEIGHT
+    var selectedTarget: Target = Target.NONE
         set(v) {
             field = v
             invalidate()
@@ -98,14 +107,47 @@ class ResizeOverlayView(
         color = 0xF2FFFFFF.toInt()
     }
 
+    private val glowColor = 0xFFFF2E7E.toInt()
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * d
+    }
+    private val glowHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 8f * d
+    }
+    private var glowStart = -1L
+
+    /** 누를 수 있는 부위를 잠깐 빛나게 한다 (열 때, 빈 곳을 누를 때) */
+    fun glow() {
+        glowStart = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    /** 미리보기를 누른 것처럼 부위를 고른다 (테스트·접근성용) */
+    fun select(p: Part?) {
+        part = p
+        onPartSelected(p)
+    }
+
     private var dragTarget = Target.NONE
     private var hitLineIndex = -1
     private var downRawX = 0f
     private var downRawY = 0f
+    private var downPart: Part? = null
+    private var downOutside = false
+    private var moved = false
     private var startGeo = KeyboardGeometry()
     private var startKbBaseH = 1f
     private var startTabBaseW = 1f
     private var startTabBaseH = 1f
+    // 보조탭·빨콩 끌기: 속도에 따라 배율을 바꾸므로 움직임을 조금씩 더해 간다 (dp, 소수점까지)
+    private var lastRawX = 0f
+    private var lastRawY = 0f
+    private var lastTime = 0L
+    private var speed = 0f
+    private var accX = 0f
+    private var accY = 0f
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -139,20 +181,65 @@ class ResizeOverlayView(
         canvas.drawLine(x1, y1, x2, y2, hiDashPaint)
     }
 
+    private fun nubCenter(): android.graphics.PointF? {
+        val c = keyboard.nubCenterOrNull() ?: return null
+        return android.graphics.PointF(host.left + keyboard.left + c.x, host.top + keyboard.top + c.y)
+    }
+
+    /** 부위별 영역 (오버레이 좌표). 없는 부위는 빠진다 */
+    private fun partRects(): Map<Part, RectF> {
+        val hr = hostRect()
+        if (hr.width() <= 0f || hr.height() <= 0f) return emptyMap()
+        val kr = keysRect(hr, getGeometry())
+        val m = LinkedHashMap<Part, RectF>()
+        m[Part.FRAME] = hr
+        m[Part.KEYS] = kr
+        if (keyboard.hasSideStrip) m[Part.NUM] = RectF(kr.left, kr.top, hr.left + keyboard.stripRightPx(), kr.bottom)
+        val sy = hr.top + keyboard.spaceRowTopPx()
+        if (sy > hr.top && sy < kr.bottom) m[Part.SPACE] = RectF(kr.left, sy, kr.right, kr.bottom)
+        if (keyboard.split && keyboard.splitGapFraction > 0f) {
+            val gw = (kr.width() * keyboard.splitGapFraction).coerceAtLeast(12 * d)
+            m[Part.SPLIT] = RectF(kr.centerX() - gw / 2, kr.top, kr.centerX() + gw / 2, if (sy > hr.top) sy else kr.bottom)
+        }
+        if (fnTab.visibility == VISIBLE) {
+            val tr = tabRect()
+            if (tr.width() > 0f && tr.height() > 0f) m[Part.TAB] = tr
+        }
+        nubCenter()?.let { c ->
+            val r = NUB_R_DP * d
+            m[Part.NUB] = RectF(c.x - r, c.y - r, c.x + r, c.y + r)
+        }
+        return m
+    }
+
+    /** 누른 곳의 부위. 작은 부위부터 보고, 틀 가장자리(12dp)는 틀로 본다 */
+    private fun partAt(x: Float, y: Float): Part? {
+        val rects = partRects()
+        nubCenter()?.let { c -> if (hypot(x - c.x, y - c.y) <= NUB_HIT_DP * d) return Part.NUB }
+        rects[Part.TAB]?.let { if (x in (it.left - 8 * d)..(it.right + 8 * d) && y in (it.top - 8 * d)..(it.bottom + 8 * d)) return Part.TAB }
+        val hr = rects[Part.FRAME] ?: return null
+        val edge = 12 * d
+        if (x in (hr.left - edge)..(hr.right + edge) && y in (hr.top - 2 * edge)..(hr.bottom + edge) &&
+            (x < hr.left + edge || x > hr.right - edge || y < hr.top + edge || y > hr.bottom - edge)
+        ) return Part.FRAME
+        listOf(Part.SPLIT, Part.NUM, Part.SPACE, Part.KEYS).forEach { p -> rects[p]?.let { if (it.contains(x, y)) return p } }
+        return if (hr.contains(x, y)) Part.FRAME else null
+    }
+
     override fun onDraw(canvas: Canvas) {
         val hr = hostRect()
         if (hr.width() <= 0f || hr.height() <= 0f) return
+        drawGlow(canvas)
+        val p = part ?: return
         val g = getGeometry()
-        when (activePage) {
-            0 -> {
+        val rects = partRects()
+        // 고른 부위는 파란 실선으로 감싼다 (보조탭·빨콩은 아래 핸들/원으로 대신)
+        if (p != Part.HIT && p != Part.TAB) rects[p]?.let { canvas.drawRoundRect(it, 6 * d, 6 * d, hiGlowPaint); canvas.drawRoundRect(it, 6 * d, 6 * d, hiDashPaint) }
+        when (p) {
+            Part.FRAME -> {
                 dashPaint.color = accent
-                if (selectedTarget == Target.KB_HEIGHT) {
-                    drawSelectedLine(canvas, hr.left + d, hr.top + d, hr.right - d, hr.top + d)
-                } else {
-                    canvas.drawLine(hr.left + d, hr.top + d, hr.right - d, hr.top + d, dashPaint)
-                }
-                val outTopX = hr.left + hr.width() * 0.18f
-                drawHandle(canvas, outTopX, hr.top + 2 * d, accent, selectedTarget == Target.KB_HEIGHT)
+                if (selectedTarget == Target.KB_HEIGHT) drawSelectedLine(canvas, hr.left + d, hr.top + d, hr.right - d, hr.top + d)
+                drawHandle(canvas, hr.left + hr.width() * 0.18f, hr.top + 2 * d, accent, selectedTarget == Target.KB_HEIGHT)
                 val kr = keysRect(hr, g)
                 dashPaint.color = padAccent
                 canvas.drawRect(kr, dashPaint)
@@ -164,41 +251,21 @@ class ResizeOverlayView(
                 drawHandle(canvas, kr.right, kr.centerY(), padAccent, selectedTarget == Target.PAD_RIGHT, 7.5f)
                 drawHandle(canvas, kr.centerX(), kr.top, padAccent, selectedTarget == Target.PAD_TOP, 7.5f)
                 drawHandle(canvas, kr.centerX(), kr.bottom, padAccent, selectedTarget == Target.PAD_BOTTOM, 7.5f)
-
+            }
+            Part.SPACE -> {
                 val sy = hr.top + keyboard.spaceRowTopPx()
-                if (sy > hr.top && sy < hr.bottom) {
-                    dashPaint.color = accent
-                    canvas.drawLine(hr.left + 4 * d, sy, hr.right - 4 * d, sy, if (selectedTarget == Target.SPACE_HEIGHT) hiDashPaint else dashPaint)
-                    drawHandle(canvas, hr.centerX(), sy, accent, selectedTarget == Target.SPACE_HEIGHT)
-                }
+                if (sy > hr.top && sy < hr.bottom) drawHandle(canvas, hr.centerX(), sy, accent, selectedTarget == Target.SPACE_HEIGHT)
             }
-            4 -> {
-                if (isSplitActive()) {
-                    val gx = hr.centerX()
-                    dashPaint.color = accent
-                    canvas.drawLine(gx, hr.top + 8 * d, gx, hr.bottom - 8 * d, if (selectedTarget == Target.KB_GAP) hiDashPaint else dashPaint)
-                    drawHandle(canvas, gx, hr.top + hr.height() * 0.25f, accent, selectedTarget == Target.KB_GAP, 7.5f)
-                }
-            }
-            2 -> {
-                if (keyboard.hasSideStrip) {
-                    dashPaint.color = accent
-                    val sx = hr.left + keyboard.stripRightPx()
-                    canvas.drawLine(sx, hr.top + 4 * d, sx, hr.bottom - 4 * d, if (selectedTarget == Target.NUM_WIDTH) hiDashPaint else dashPaint)
-                    drawHandle(canvas, sx, hr.centerY(), accent, selectedTarget == Target.NUM_WIDTH)
-                }
-                if (fnTab.visibility != VISIBLE) return
-                val tr = tabRect()
-                if (tr.width() <= 0f || tr.height() <= 0f) return
-                dashPaint.color = tabAccent
-                canvas.drawRoundRect(tr, 8 * d, 8 * d, if (selectedTarget == Target.TAB_MOVE) hiDashPaint else dashPaint)
-                if (selectedTarget == Target.TAB_WIDTH) canvas.drawLine(tr.right, tr.top, tr.right, tr.bottom, hiDashPaint)
-                if (selectedTarget == Target.TAB_HEIGHT) canvas.drawLine(tr.left, tr.top, tr.right, tr.top, hiDashPaint)
-                drawHandle(canvas, tr.centerX(), tr.centerY(), tabAccent, selectedTarget == Target.TAB_MOVE, 7f)
+            Part.SPLIT -> if (isSplitActive()) drawHandle(canvas, hr.centerX(), hr.top + hr.height() * 0.25f, accent, selectedTarget == Target.KB_GAP, 7.5f)
+            Part.NUM -> if (keyboard.hasSideStrip) drawHandle(canvas, hr.left + keyboard.stripRightPx(), hr.centerY(), accent, selectedTarget == Target.NUM_WIDTH)
+            Part.TAB -> {
+                val tr = rects[Part.TAB] ?: return
+                canvas.drawRoundRect(tr, 8 * d, 8 * d, hiGlowPaint)
+                canvas.drawRoundRect(tr, 8 * d, 8 * d, hiDashPaint)
                 drawHandle(canvas, tr.right - 1 * d, tr.centerY(), tabAccent, selectedTarget == Target.TAB_WIDTH, 7.5f)
                 drawHandle(canvas, tr.centerX(), tr.top + 1 * d, tabAccent, selectedTarget == Target.TAB_HEIGHT, 7.5f)
             }
-            3 -> {
+            Part.HIT -> {
                 val ys = keyboard.hitZoneYs()
                 dashPaint.color = hitAccent
                 for (r in 1 until ys.size) {
@@ -209,7 +276,25 @@ class ResizeOverlayView(
                     drawHandle(canvas, hx, y, hitAccent, sel, 7.5f)
                 }
             }
+            Part.KEYS, Part.NUB -> {}
         }
+    }
+
+    private fun drawGlow(canvas: Canvas) {
+        if (glowStart < 0) return
+        val t = SystemClock.uptimeMillis() - glowStart
+        if (t >= GLOW_MS) { glowStart = -1; return }
+        val a = if (t < GLOW_MS - GLOW_FADE_MS) 1f else (GLOW_MS - t) / GLOW_FADE_MS.toFloat()
+        glowPaint.color = glowColor
+        glowPaint.alpha = (230 * a).toInt()
+        glowHaloPaint.color = glowColor
+        glowHaloPaint.alpha = (70 * a).toInt()
+        partRects().forEach { (p, r) ->
+            val rr = if (p == Part.NUB) r.width() / 2 else 6 * d
+            canvas.drawRoundRect(r, rr, rr, glowHaloPaint)
+            canvas.drawRoundRect(r, rr, rr, glowPaint)
+        }
+        postInvalidateOnAnimation()
     }
 
     private fun near(px: Float, py: Float, tx: Float, ty: Float, tolDp: Float = 24f): Boolean {
@@ -217,81 +302,102 @@ class ResizeOverlayView(
         return abs(px - tx) <= tol && abs(py - ty) <= tol
     }
 
+    /** 고른 부위의 핸들 중 누른 곳 */
+    private fun handleAt(x: Float, y: Float, hr: RectF, g: KeyboardGeometry): Target {
+        when (part) {
+            Part.FRAME -> {
+                val kr = keysRect(hr, g)
+                val outTopX = hr.left + hr.width() * 0.18f
+                return when {
+                    near(x, y, outTopX, hr.top, 26f) || (abs(y - hr.top) <= 14 * d && x < kr.centerX() - 28 * d) -> Target.KB_HEIGHT
+                    near(x, y, kr.left, kr.centerY(), 24f) || (abs(x - kr.left) <= 14 * d && y in kr.top..kr.bottom) -> Target.PAD_LEFT
+                    near(x, y, kr.right, kr.centerY(), 24f) || (abs(x - kr.right) <= 14 * d && y in kr.top..kr.bottom) -> Target.PAD_RIGHT
+                    near(x, y, kr.centerX(), kr.top, 24f) || (abs(y - kr.top) <= 14 * d && x in kr.left..kr.right) -> Target.PAD_TOP
+                    near(x, y, kr.centerX(), kr.bottom, 24f) || (abs(y - kr.bottom) <= 14 * d && x in kr.left..kr.right) -> Target.PAD_BOTTOM
+                    else -> Target.NONE
+                }
+            }
+            Part.SPACE -> {
+                val sy = hr.top + keyboard.spaceRowTopPx()
+                if (sy > hr.top && (near(x, y, hr.centerX(), sy, 24f) || (abs(y - sy) <= 14 * d && x in hr.left..hr.right))) return Target.SPACE_HEIGHT
+            }
+            Part.SPLIT -> if (isSplitActive() && near(x, y, hr.centerX(), hr.top + hr.height() * 0.25f, 24f)) return Target.KB_GAP
+            Part.NUM -> {
+                val sx = hr.left + keyboard.stripRightPx()
+                if (keyboard.hasSideStrip && (near(x, y, sx, hr.centerY(), 24f) || (abs(x - sx) <= 14 * d && y in hr.top..hr.bottom))) return Target.NUM_WIDTH
+            }
+            Part.TAB -> if (fnTab.visibility == VISIBLE) {
+                val tr = tabRect()
+                if (near(x, y, tr.right, tr.centerY(), 22f)) return Target.TAB_WIDTH
+                if (near(x, y, tr.centerX(), tr.top, 22f)) return Target.TAB_HEIGHT
+            }
+            Part.HIT -> {
+                val ys = keyboard.hitZoneYs()
+                var bestDist = 20f * d
+                for (r in 1 until ys.size) {
+                    val dist = abs(y - (hr.top + ys[r]))
+                    if (dist < bestDist) {
+                        bestDist = dist
+                        hitLineIndex = r
+                    }
+                }
+                if (hitLineIndex >= 1) return Target.HIT_LINE
+            }
+            else -> {}
+        }
+        return Target.NONE
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (activePage !in setOf(0, 2, 3, 4)) return false
         val hr = hostRect()
         val g = getGeometry()
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downRawX = e.rawX; downRawY = e.rawY
+                lastRawX = e.rawX; lastRawY = e.rawY; lastTime = e.eventTime; speed = 0f
+                moved = false
                 startGeo = g
                 startKbBaseH = ((keyboard.height.takeIf { it > 0 } ?: 1).toFloat() / (g.heightPct / 100f)).coerceAtLeast(1f)
                 startTabBaseW = ((fnTab.width.takeIf { it > 0 } ?: 1).toFloat() / (g.fnTabWidthPct / 100f)).coerceAtLeast(1f)
                 startTabBaseH = ((fnTab.height.takeIf { it > 0 } ?: 1).toFloat() / (g.fnTabHeightPct / 100f)).coerceAtLeast(1f)
-                dragTarget = Target.NONE
                 hitLineIndex = -1
-                when (activePage) {
-                    0 -> {
-                        val kr = keysRect(hr, g)
-                        val outTopX = hr.left + hr.width() * 0.18f
-                        val sy = hr.top + keyboard.spaceRowTopPx()
-                        dragTarget = when {
-                            near(e.x, e.y, outTopX, hr.top, 26f) || (abs(e.y - hr.top) <= 14 * d && e.x < kr.centerX() - 28 * d) -> Target.KB_HEIGHT
-                            near(e.x, e.y, kr.left, kr.centerY(), 24f) || (abs(e.x - kr.left) <= 14 * d && e.y in kr.top..kr.bottom) -> Target.PAD_LEFT
-                            near(e.x, e.y, kr.right, kr.centerY(), 24f) || (abs(e.x - kr.right) <= 14 * d && e.y in kr.top..kr.bottom) -> Target.PAD_RIGHT
-                            near(e.x, e.y, kr.centerX(), kr.top, 24f) || (abs(e.y - kr.top) <= 14 * d && e.x in kr.left..kr.right) -> Target.PAD_TOP
-                            near(e.x, e.y, kr.centerX(), kr.bottom, 24f) || (abs(e.y - kr.bottom) <= 14 * d && e.x in kr.left..kr.right) -> Target.PAD_BOTTOM
-                            sy > hr.top && (near(e.x, e.y, hr.centerX(), sy, 24f) || (abs(e.y - sy) <= 14 * d && e.x in hr.left..hr.right)) -> Target.SPACE_HEIGHT
-                            else -> Target.NONE
-                        }
+                dragTarget = handleAt(e.x, e.y, hr, g)
+                downPart = if (dragTarget != Target.NONE) part else partAt(e.x, e.y)
+                downOutside = downPart == null
+                if (dragTarget == Target.NONE) {
+                    // 보조탭·빨콩 몸통은 고르지 않아도 바로 끌 수 있다 (끌기 시작은 조금 움직인 뒤)
+                    dragTarget = when (downPart) {
+                        Part.TAB -> Target.TAB_MOVE
+                        Part.NUB -> Target.NUB_MOVE
+                        else -> Target.NONE
                     }
-                    4 -> {
-                        if (isSplitActive() && near(e.x, e.y, hr.centerX(), hr.top + hr.height() * 0.25f, 24f)) dragTarget = Target.KB_GAP
-                    }
-                    2 -> {
-                        val sx = hr.left + keyboard.stripRightPx()
-                        val numHit = keyboard.hasSideStrip && (near(e.x, e.y, sx, hr.centerY(), 24f) || (abs(e.x - sx) <= 14 * d && e.y in hr.top..hr.bottom))
-                        dragTarget = if (numHit) {
-                            Target.NUM_WIDTH
-                        } else if (fnTab.visibility == VISIBLE) {
-                            val tr = tabRect()
-                            when {
-                                near(e.x, e.y, tr.right, tr.centerY(), 22f) -> Target.TAB_WIDTH
-                                near(e.x, e.y, tr.centerX(), tr.top, 22f) -> Target.TAB_HEIGHT
-                                e.x in (tr.left - 12 * d)..(tr.right + 12 * d) && e.y in (tr.top - 12 * d)..(tr.bottom + 12 * d) -> Target.TAB_MOVE
-                                else -> Target.NONE
-                            }
-                        } else Target.NONE
-                    }
-                    3 -> {
-                        val ys = keyboard.hitZoneYs()
-                        var bestIdx = -1
-                        var bestDist = 20f * d
-                        for (r in 1 until ys.size) {
-                            val dist = abs(e.y - (hr.top + ys[r]))
-                            if (dist < bestDist) {
-                                bestDist = dist
-                                bestIdx = r
-                            }
-                        }
-                        if (bestIdx >= 1) {
-                            dragTarget = Target.HIT_LINE
-                            hitLineIndex = bestIdx
-                            selectedHitLine = bestIdx
-                        }
-                    }
-                }
-                if (dragTarget != Target.NONE) {
+                    if (dragTarget == Target.TAB_MOVE) { accX = g.fnTabXdp.toFloat(); accY = g.fnTabYdp.toFloat() }
+                    if (dragTarget == Target.NUB_MOVE) getNubOffset().let { accX = it[0].toFloat(); accY = it[1].toFloat() }
+                } else {
+                    moved = true
                     selectedTarget = dragTarget
+                    if (dragTarget == Target.HIT_LINE) selectedHitLine = hitLineIndex
                     onTargetSelected(dragTarget)
-                    parent?.requestDisallowInterceptTouchEvent(true)
-                    invalidate()
-                    return true
                 }
-                return false
+                parent?.requestDisallowInterceptTouchEvent(true)
+                invalidate()
+                return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (dragTarget == Target.NONE) return false
+                if (!moved) {
+                    if (hypot(e.rawX - downRawX, e.rawY - downRawY) < SLOP_DP * d) return true
+                    if (dragTarget == Target.NONE) return true
+                    moved = true
+                    lastRawX = e.rawX; lastRawY = e.rawY; lastTime = e.eventTime
+                    if (part != downPart) select(downPart)
+                    selectedTarget = dragTarget
+                    onTargetSelected(dragTarget)
+                    return true
+                }
+                if (dragTarget == Target.TAB_MOVE || dragTarget == Target.NUB_MOVE) {
+                    moveSlowly(e)
+                    return true
+                }
                 val dx = e.rawX - downRawX
                 val dy = e.rawY - downRawY
                 val dxDp = (dx / d).roundToInt()
@@ -310,10 +416,6 @@ class ResizeOverlayView(
                     Target.PAD_RIGHT -> startGeo.copy(padRightDp = startGeo.padRightDp - dxDp).clamped()
                     Target.PAD_TOP -> startGeo.copy(padTopDp = startGeo.padTopDp + dyDp).clamped()
                     Target.PAD_BOTTOM -> startGeo.copy(padBottomDp = startGeo.padBottomDp - dyDp).clamped()
-                    Target.TAB_MOVE -> {
-                        val tx = if (keyboard.hasTopNumberRow) 0 else dxDp
-                        startGeo.copy(fnTabXdp = startGeo.fnTabXdp + tx, fnTabYdp = startGeo.fnTabYdp + dyDp).clamped()
-                    }
                     Target.TAB_WIDTH -> {
                         val maxW = if (keyboard.hasTopNumberRow) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX
                         val wPct = (startGeo.fnTabWidthPct + (dx / startTabBaseW * 100f).roundToInt()).coerceIn(KeyboardGeometry.FN_TAB_WIDTH_MIN, maxW)
@@ -343,7 +445,7 @@ class ResizeOverlayView(
                             else -> startGeo
                         }
                     }
-                    Target.NONE -> startGeo
+                    else -> startGeo
                 }
                 if (updated != getGeometry()) {
                     onGeometryChanged(updated)
@@ -351,16 +453,84 @@ class ResizeOverlayView(
                 }
                 return true
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (dragTarget != Target.NONE) {
-                    dragTarget = Target.NONE
-                    parent?.requestDisallowInterceptTouchEvent(false)
-                    invalidate()
-                    return true
+            MotionEvent.ACTION_UP -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                if (!moved) {
+                    // 누르기만 했다: 부위를 고르거나(같은 부위면 해제), 빈 곳이면 다시 빛나게 한다
+                    if (downOutside) {
+                        glow()
+                        if (part != null) select(null)
+                    } else {
+                        select(if (part == downPart) null else downPart)
+                    }
                 }
-                return false
+                dragTarget = Target.NONE
+                invalidate()
+                return true
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+                dragTarget = Target.NONE
+                invalidate()
+                return true
             }
         }
         return false
     }
+
+    /** 보조탭·빨콩 옮기기: 빠르게 끌면 손가락 그대로, 천천히 끌면 1/4만 */
+    private fun moveSlowly(e: MotionEvent) {
+        val mx = e.rawX - lastRawX
+        val my = e.rawY - lastRawY
+        val dt = (e.eventTime - lastTime).coerceAtLeast(1L)
+        speed = DragGain.smooth(speed, hypot(mx, my) / d / dt)
+        lastRawX = e.rawX; lastRawY = e.rawY; lastTime = e.eventTime
+        val k = DragGain.of(speed)
+        accX += mx / d * k
+        accY += my / d * k
+        if (dragTarget == Target.TAB_MOVE) {
+            if (keyboard.hasTopNumberRow) accX = getGeometry().fnTabXdp.toFloat()
+            val g = getGeometry()
+            val updated = g.copy(fnTabXdp = accX.roundToInt(), fnTabYdp = accY.roundToInt()).clamped()
+            accX = accX.coerceIn(KeyboardGeometry.FN_TAB_X_MIN.toFloat(), KeyboardGeometry.FN_TAB_X_MAX.toFloat())
+            accY = accY.coerceIn(KeyboardGeometry.FN_TAB_Y_MIN.toFloat(), KeyboardGeometry.FN_TAB_Y_MAX.toFloat())
+            if (updated != g) onGeometryChanged(updated)
+        } else {
+            val max = com.mbt.keyboard.settings.Prefs.NUB_OFFSET_MAX.toFloat()
+            accX = accX.coerceIn(-max, max)
+            accY = accY.coerceIn(-max, max)
+            val cur = getNubOffset()
+            val nx = accX.roundToInt()
+            val ny = accY.roundToInt()
+            if (nx != cur[0] || ny != cur[1]) setNubOffset(nx, ny)
+        }
+        invalidate()
+    }
+
+    companion object {
+        private const val GLOW_MS = 3800L
+        private const val GLOW_FADE_MS = 1000L
+        private const val SLOP_DP = 6f
+        // KeyboardView의 빨콩 크기와 같게
+        private const val NUB_R_DP = 10f
+        private const val NUB_HIT_DP = 18f
+    }
+}
+
+/**
+ * 끌기 배율 (마우스 감도와 같은 원리). 속도는 dp/ms.
+ * 느리면(≤[SLOW]) 손가락의 [LOW]배, 빠르면(≥[FAST]) 1배, 그 사이는 부드럽게(제곱 곡선) 올라간다.
+ */
+object DragGain {
+    const val SLOW = 0.12f
+    const val FAST = 0.9f
+    const val LOW = 0.25f
+
+    fun of(speedDpPerMs: Float): Float {
+        val t = ((speedDpPerMs - SLOW) / (FAST - SLOW)).coerceIn(0f, 1f)
+        return LOW + (1f - LOW) * t * t
+    }
+
+    /** 이벤트마다 튀는 속도를 고르게 */
+    fun smooth(prev: Float, now: Float): Float = prev * 0.6f + now * 0.4f
 }

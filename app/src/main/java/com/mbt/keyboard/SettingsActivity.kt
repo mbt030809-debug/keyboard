@@ -329,6 +329,7 @@ class SettingsActivity : AppCompatActivity() {
             if (isScreen) {
                 scrollIds.forEach { id -> if (id != null) findViewById<View>(id).visibility = View.GONE }
                 resizePane.refresh()
+                resizePane.onShown()
             } else {
                 scrollIds.forEachIndexed { j, id -> if (id != null) findViewById<View>(id).visibility = if (j == i) View.VISIBLE else View.GONE }
                 scroll.scrollTo(0, 0)
