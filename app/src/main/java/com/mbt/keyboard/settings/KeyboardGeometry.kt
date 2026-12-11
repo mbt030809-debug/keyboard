@@ -1,7 +1,5 @@
 package com.mbt.keyboard.settings
 
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -84,7 +82,6 @@ data class KeyboardGeometry(
 
     fun widerBy(steps: Int) = copy(widthPct = widthPct + steps * WIDTH_STEP).clamped()
     fun tallerBy(steps: Int) = copy(heightPct = heightPct + steps * HEIGHT_STEP).clamped()
-    fun raisedBy(steps: Int) = copy(raiseDp = raiseDp + steps * RAISE_STEP).clamped()
     fun gapWiderBy(steps: Int) = copy(gapPct = gapPct + steps * GAP_STEP).clamped()
 
     fun padLeftBy(steps: Int) = copy(padLeftDp = padLeftDp + steps * PAD_STEP).clamped()
@@ -98,7 +95,6 @@ data class KeyboardGeometry(
     fun hit3By(steps: Int) = copy(hit3Dp = hit3Dp + steps).clamped()
     fun fnTabHeightBy(steps: Int) = copy(fnTabHeightPct = fnTabHeightPct + steps * FN_TAB_HEIGHT_STEP).clamped()
     fun spaceRowBy(steps: Int) = copy(spaceRowPct = spaceRowPct + steps * SPACE_ROW_STEP).clamped()
-    fun fnTabPadBy(steps: Int) = copy(fnTabPadDp = fnTabPadDp + steps).clamped()
 
     /** 숫자 줄 + 글자 줄 3개, 줄 4개의 "아래 경계" 이동량(dp) */
     val hitShifts: List<Int> get() = listOf(hit0Dp, hit1Dp, hit2Dp, hit3Dp)
@@ -116,8 +112,6 @@ data class KeyboardGeometry(
     /** 틈의 비율 (0.18 = 키보드 가로폭의 18%) */
     val gapFraction: Float get() = gapPct / 100f
 
-    val canLower: Boolean get() = raiseDp > RAISE_MIN
-    val canRaise: Boolean get() = raiseDp < RAISE_MAX
     val heightScale: Float get() = heightPct / 100f
 
     fun widthPx(containerWidthPx: Int): Int = (containerWidthPx * widthPct / 100f).roundToInt()
@@ -133,42 +127,11 @@ data class KeyboardGeometry(
 
     fun raisePx(density: Float): Int = (raiseDp * density).roundToInt()
 
-    /**
-     * 왼쪽(◀)·오른쪽(▶) 이동 가능 여부. 가로가 100%라 남는 공간이 없을 때는
-     * 누르면 가로를 [AUTO_SHRINK_PCT]% 줄여서 움직일 공간을 만들기 때문에 눌러볼 수 있다.
-     */
-    fun canMoveLeft(containerWidthPx: Int, density: Float) =
-        freePx(containerWidthPx) == 0 || leftMarginPx(containerWidthPx, density) > 0
-
-    fun canMoveRight(containerWidthPx: Int, density: Float) =
-        freePx(containerWidthPx) == 0 || leftMarginPx(containerWidthPx, density) < freePx(containerWidthPx)
-
-    /**
-     * 좌우로 [steps]칸([X_STEP_DP]dp씩) 옮긴다. 남는 공간이 없으면(가로 100%) 먼저 가로를 [AUTO_SHRINK_PCT]% 줄인다.
-     * 저장되는 값은 항상 실제 위치와 같게 맞춰서, 끝에서 계속 눌러도 값이 쌓이지 않는다.
-     */
-    fun movedX(steps: Int, containerWidthPx: Int, density: Float): KeyboardGeometry {
-        val g = if (freePx(containerWidthPx) == 0) copy(widthPct = WIDTH_MAX - AUTO_SHRINK_PCT) else this
-        val free = g.freePx(containerWidthPx)
-        val current = g.leftMarginPx(containerWidthPx, density)
-        val next = (current + steps * X_STEP_DP * density).roundToInt().coerceIn(0, free)
-        // dp로 저장할 때 반올림 때문에 끝에서 1px 남지 않도록, 끝이면 끝 쪽으로 확실히 몰아 저장한다
-        val raw = (next - free / 2f) / density
-        val xDp = when (next) {
-            0 -> floor(raw)
-            free -> ceil(raw)
-            else -> raw.roundToInt().toFloat()
-        }.toInt()
-        return g.copy(xDp = xDp).clamped()
-    }
-
     companion object {
         const val WIDTH_MIN = 50
         const val WIDTH_MAX = 100
         const val WIDTH_STEP = 1
 
-        /** 가로가 100%라 남는 공간이 없을 때 ◀ ▶를 누르면 이만큼(%) 줄여서 움직일 공간을 만든다 */
-        const val AUTO_SHRINK_PCT = 5
         const val WIDTH_DEFAULT = 100
 
         const val HEIGHT_MIN = 70
@@ -178,12 +141,10 @@ data class KeyboardGeometry(
 
         const val X_MIN = -600
         const val X_MAX = 600
-        const val X_STEP_DP = 2
         const val X_DEFAULT = 0
 
         const val RAISE_MIN = 0
         const val RAISE_MAX = 200
-        const val RAISE_STEP = 2
         const val RAISE_DEFAULT = 0
 
         /** 0이면 나누지 않는다 (접힘 화면의 가로 모드에서 갈라진 자판을 끄는 값) */

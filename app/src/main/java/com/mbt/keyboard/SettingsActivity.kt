@@ -2,7 +2,6 @@ package com.mbt.keyboard
 
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
@@ -555,8 +554,6 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun neutral() = ContextCompat.getColor(this, R.color.brand)
 
-    private fun isNight() =
-        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     /** 설정 내보내기·불러오기 (파일 저장/열기 및 클립보드 백업/복원) 카드를 시작 탭에 추가 */
     private fun setupBackupRestore() {
         val d = resources.displayMetrics.density

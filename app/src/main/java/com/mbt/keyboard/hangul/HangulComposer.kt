@@ -65,22 +65,6 @@ class HangulComposer {
         return null
     }
 
-    /** 지금 조합 중인 글자가 받침 없이 모음으로 끝나는 완성 글자인가 (예: 어, 가, 와) */
-    fun isOpenSyllable(): Boolean {
-        val syl = parse(buffer.toString()) ?: return false
-        return syl.cho != null && syl.jung != null && syl.jong.isEmpty()
-    }
-
-    /**
-     * 조합 중인 글자를 확정하고 [jamo]로 새 글자를 시작한다. (받침으로 붙이지 않고 다음 글자 초성으로)
-     */
-    fun startNewSyllable(jamo: Char): Output {
-        val committed = render(buffer.toString())
-        buffer.clear()
-        buffer.append(jamo)
-        return Output(committed, render(buffer.toString()))
-    }
-
     /** 자모 하나 지우기. 조합 중이 아니면 null (호출자가 일반 삭제 처리). */
     fun backspace(): Output? {
         if (buffer.isEmpty()) return null

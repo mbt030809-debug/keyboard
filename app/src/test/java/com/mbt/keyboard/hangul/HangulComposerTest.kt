@@ -169,23 +169,4 @@ class HangulComposerTest {
         assertEquals("", out.committed)
         assertEquals("앆", out.composing)        // 받침 ㄲ (기존 동작 유지)
     }
-
-    @Test fun openSyllableDetection() {
-        val c = HangulComposer()
-        assertEquals(false, c.isOpenSyllable())
-        tap(c, 'ㅇ'); assertEquals(false, c.isOpenSyllable())
-        tap(c, 'ㅓ'); assertEquals(true, c.isOpenSyllable())
-        tap(c, 'ㄷ'); assertEquals(false, c.isOpenSyllable())
-        val v = HangulComposer(); tap(v, 'ㅏ'); assertEquals(false, v.isOpenSyllable())   // 초성 없는 모음
-        val w = HangulComposer(); tap(w, 'ㄱ', 'ㅗ', 'ㅏ'); assertEquals(true, w.isOpenSyllable())  // 과
-    }
-
-    @Test fun startNewSyllableCommitsCurrentAndStartsWithConsonant() {
-        val c = HangulComposer()
-        tap(c, 'ㅇ', 'ㅓ')
-        val out = c.startNewSyllable('ㄷ')
-        assertEquals("어", out.committed)
-        assertEquals("ㄷ", out.composing)
-        assertEquals("더", c.input('ㅓ').composing)
-    }
 }

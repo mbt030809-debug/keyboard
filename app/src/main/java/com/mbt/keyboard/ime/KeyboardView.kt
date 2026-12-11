@@ -953,8 +953,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     var bgRadiusDp: Float = -1f
         set(v) { if (field != v) { field = v; invalidate(); onRelayoutRequested?.invoke() } }
 
-    fun effectiveKeyRadiusPx(): Float = if (keyRadiusDp >= 0f) keyRadiusDp * density else 7 * density
-
     /** 글래스 테마의 키 모서리 반지름 (판 모서리와 동심원을 이루도록 한곳에서 정한다) */
     fun frostKeyRadiusPx(): Float = if (keyRadiusDp >= 0f) keyRadiusDp * density else 7 * density * FROST_KEY_RADIUS_SCALE
 
