@@ -11,11 +11,13 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.mbt.keyboard.phrase.Phrases
 
 /**
  * 엔터를 꾹 누르면 뜨는 패널. 위쪽 탭으로 두 화면을 오간다.
  *
- * - **상용문구**: 네모난 칸이 3열로 배치되고 행은 개수만큼 늘어난다(스크롤). 칸을 탭하면 입력
+ * - **상용문구**: 네모난 칸이 3열로 배치되고 행은 개수만큼 늘어난다(스크롤). 칸을 탭하면 입력.
+ *   위쪽 "편집"을 켜면 칸을 탭해 고치고, 끝의 "+ 추가" 칸으로 새 문구를 넣는다
  * - **최근기록**: 최근에 복사한 글자 목록(최신이 위). 항목을 탭하면 입력, 항목 오른쪽 ✕로 삭제,
  *   목록 위 "모두 지우기"로 전체 삭제
  *
@@ -38,6 +40,10 @@ class QuickPanel(
         fun onClose()
         /** 탭을 바꿨다 (다음에 열 때 같은 탭으로 열기 위한 기억용) */
         fun onTabChanged(tab: Int) {}
+        /** 편집 모드에서 상용문구 칸을 눌렀다 ([index]번 문구 고치기) */
+        fun onEditPhrase(index: Int) {}
+        /** 편집 모드에서 "+ 추가" 칸을 눌렀다 */
+        fun onAddPhrase() {}
     }
 
     private val density = resources.displayMetrics.density
@@ -49,6 +55,10 @@ class QuickPanel(
     var tab = TAB_PHRASES
         private set
 
+    /** 상용문구 편집 모드: 칸을 탭하면 입력 대신 고치기 */
+    var editing = false
+        private set
+
     private val container = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(dp(10), dp(6), dp(10), dp(8))
@@ -58,6 +68,7 @@ class QuickPanel(
     }
     val phrasesTab = tabView("상용문구") { select(TAB_PHRASES, notify = true) }
     val clipsTab = tabView("최근기록") { select(TAB_CLIPS, notify = true) }
+    val editButton = tabView("편집") { editing = !editing; render() }
 
     init {
         orientation = VERTICAL
@@ -66,6 +77,7 @@ class QuickPanel(
         val header = LinearLayout(context).apply { orientation = HORIZONTAL }
         header.addView(phrasesTab, LayoutParams(0, dp(40), 1f))
         header.addView(clipsTab, LayoutParams(0, dp(40), 1f))
+        header.addView(editButton, LayoutParams(dp(56), dp(40)))
         header.addView(
             TextView(context).apply {
                 text = "✕"
@@ -85,9 +97,10 @@ class QuickPanel(
     fun setBottomInset(px: Int) = setPadding(0, 0, 0, px)
 
     /** 패널을 열 때 두 목록과 처음 보여줄 탭을 넘긴다 */
-    fun open(phrases: List<String>, clips: List<String>, startTab: Int) {
+    fun open(phrases: List<String>, clips: List<String>, startTab: Int, editing: Boolean = false) {
         this.phrases = phrases
         this.clips = clips
+        this.editing = editing
         select(if (startTab == TAB_CLIPS) TAB_CLIPS else TAB_PHRASES, notify = false)
     }
 
@@ -108,29 +121,48 @@ class QuickPanel(
     private fun render() {
         styleTab(phrasesTab, tab == TAB_PHRASES)
         styleTab(clipsTab, tab == TAB_CLIPS)
+        editButton.text = if (editing) "완료" else "편집"
+        styleTab(editButton, editing)
+        editButton.visibility = if (tab == TAB_PHRASES) VISIBLE else INVISIBLE
         container.removeAllViews()
         scroll.scrollTo(0, 0)
         if (tab == TAB_PHRASES) renderPhrases() else renderClips()
     }
 
     private fun renderPhrases() {
-        if (phrases.isEmpty()) {
-            container.addView(guide("저장된 상용구가 없어요\n앱 설정 화면에서 추가해 주세요"))
+        if (!editing) {
+            if (phrases.isEmpty()) {
+                container.addView(guide("저장된 상용구가 없어요\n위쪽 편집을 눌러 추가해 주세요"))
+                return
+            }
+            addGrid(phrases.map { phraseCell(it) })
             return
         }
-        addGrid(phrases) { phraseCell(it) }
+        val cells = phrases.mapIndexed { i, text ->
+            phraseCell(text).apply {
+                background = box(editing = true)
+                setOnClickListener { listener.onEditPhrase(i) }
+            }
+        }
+        val add = if (phrases.size < Phrases.MAX) {
+            listOf(phraseCell("+ 추가").apply {
+                background = box(editing = true)
+                setTextColor(theme.accent)
+                setOnClickListener { listener.onAddPhrase() }
+            })
+        } else emptyList()
+        addGrid(cells + add)
     }
 
     /** 상용문구·최근기록 공통: 한 행에 [COLUMNS]칸씩 네모난 칸으로 배치 (행은 개수만큼 늘어난다) */
-    private fun addGrid(items: List<String>, makeCell: (String) -> View) {
-        items.chunked(COLUMNS).forEach { rowItems ->
+    private fun addGrid(cells: List<View>) {
+        cells.chunked(COLUMNS).forEach { rowItems ->
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 isBaselineAligned = false
             }
             repeat(COLUMNS) { i ->
-                val text = rowItems.getOrNull(i)
-                val cell: View = if (text != null) makeCell(text) else View(context)
+                val cell: View = rowItems.getOrNull(i) ?: View(context)
                 // 가로는 3등분(열 정렬), 세로는 MATCH_PARENT: 같은 줄 칸들은 가장 큰 칸 높이로 통일(행 정렬)
                 row.addView(cell, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
             }
@@ -156,7 +188,7 @@ class QuickPanel(
             },
             LayoutParams(LayoutParams.MATCH_PARENT, dp(32)),
         )
-        addGrid(clips) { clipCell(it) }
+        addGrid(clips.map { clipCell(it) })
     }
 
     private fun guide(message: String) = TextView(context).apply {
@@ -203,11 +235,11 @@ class QuickPanel(
         return frame
     }
 
-    /** 불투명 칸 배경 */
-    private fun box() = GradientDrawable().apply {
+    /** 불투명 칸 배경 (편집 모드는 테두리를 강조색으로) */
+    private fun box(editing: Boolean = false) = GradientDrawable().apply {
         cornerRadius = 10 * density
         setColor(theme.solid(theme.key))
-        setStroke(dp(1), theme.solid(theme.keyPressed))
+        setStroke(dp(1), if (editing) theme.accent else theme.solid(theme.keyPressed))
     }
 
     private fun tabView(label: String, onClick: () -> Unit) = TextView(context).apply {

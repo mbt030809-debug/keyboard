@@ -50,6 +50,12 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private lateinit var view: KeyboardView
     private lateinit var panel: EmojiPanel
     private lateinit var quickPanel: QuickPanel
+    /** 상용문구 편집줄 (처음 편집할 때 만든다) */
+    private var phraseBar: PhraseEditBar? = null
+    /** 고치는 상용문구 번호 (-1 = 새 문구) */
+    private var editIndex = -1
+    /** 상용문구 편집 중이면 키보드 입력이 들어갈 편집줄 연결 */
+    private var editConnection: InputConnection? = null
     private lateinit var history: ClipboardHistory
     private lateinit var haptics: Haptics
     private lateinit var voice: VoiceInput
@@ -69,6 +75,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private val doubleTap = DoubleTapDetector(Timing.DOUBLE_TAP_DEFAULT_MS)
 
     private val layout get() = Layouts.byId(layoutId)
+
+    /** 상용문구를 편집하는 동안은 앱 입력창 대신 편집줄에 입력한다 */
+    override fun getCurrentInputConnection(): InputConnection? = editConnection ?: super.getCurrentInputConnection()
 
     override fun onCreate() {
         setTheme(R.style.Theme_MbtKeyboard_Ime)
@@ -197,6 +206,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         view.theme = theme
         view.invalidate()
         fnTab.theme = theme
+        endPhraseEdit(backToPanel = false)      // 편집줄도 새 색으로 다시 만든다
+        phraseBar?.let { root.removeView(it) }
+        phraseBar = null
         host.removeView(panel)
         host.removeView(quickPanel)
         panel = EmojiPanel(this, emojiListener, theme).also { it.visibility = View.GONE }
@@ -273,13 +285,18 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (!::fnTab.isInitialized || !::host.isInitialized) return
         val large = ScreenProfile.isLarge(this)
         val g = Prefs.geometry(this, large, resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
-        val on = Prefs.fnTabEnabled(this) && (view.hasSideStrip || view.hasTopNumberRow)
+        val on = Prefs.fnTabEnabled(this) && (view.hasSideStrip || view.hasTopNumberRow) && editConnection == null
         view.fnTab = on
         view.fnTabWidthScale = g.fnTabWidthPct / 100f
         fnTab.theme = view.theme
         fnTab.alphaPercent = Prefs.fnTabAlphaPercent(this)
         val cw = if (rootWidthPx > 0) rootWidthPx else resources.displayMetrics.widthPixels
         KeyboardHost.applyFnTab(host, fnTab, view, on, view.visibility == View.VISIBLE, g.fnTabXdp, g.fnTabYdp, cw)
+        // 상용문구 편집 중: 전복붙 탭 자리 대신 편집줄 자리를 키보드 위에 비운다
+        if (editConnection != null) {
+            val lp = host.layoutParams as FrameLayout.LayoutParams
+            if (lp.topMargin != phraseBarHeightPx()) { lp.topMargin = phraseBarHeightPx(); host.layoutParams = lp }
+        }
     }
 
     override fun onComputeInsets(outInsets: InputMethodService.Insets) {
@@ -405,14 +422,23 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         override fun onClose() = hideEmojiPanel()
 
         override fun onTabChanged(tab: Int) = Prefs.setQuickPanelTab(this@KeyboardService, tab)
+
+        override fun onEditPhrase(index: Int) = startPhraseEdit(index)
+
+        override fun onAddPhrase() = startPhraseEdit(-1)
     }
 
     /** 엔터 꾹 누르기: 상용문구 | 최근기록 탭 패널 (마지막에 보던 탭으로 열린다) */
     override fun onEnterLongPress() {
+        if (editConnection != null) return      // 편집줄에 입력 중에는 패널을 다시 열지 않는다
         abortVoice()
         flushComposing()
         recordClipboard()                       // 지금 클립보드 내용도 최근기록에 포함
-        quickPanel.open(Phrases.load(this), history.items(), Prefs.quickPanelTab(this))
+        showQuickPanel(Prefs.quickPanelTab(this), editing = false)
+    }
+
+    private fun showQuickPanel(tab: Int, editing: Boolean) {
+        quickPanel.open(Phrases.load(this), history.items(), tab, editing)
         fitToKeyboard(quickPanel)
         quickPanel.setBottomInset(view.bottomInsetPx)
         view.visibility = View.INVISIBLE
@@ -420,8 +446,63 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         refreshFnTab()
     }
 
+    private val phraseBarListener = object : PhraseEditBar.Listener {
+        override fun onSave(text: String) {
+            flushComposing()      // 조합 중인 마지막 글자까지 편집줄에 넣고 읽는다
+            val phrase = Phrases.clean(phraseBar?.field?.text?.toString() ?: text)
+            val list = Phrases.load(this@KeyboardService).toMutableList()
+            when {
+                phrase.isEmpty() -> {}                                      // 빈 문구는 저장하지 않는다
+                editIndex in list.indices -> list[editIndex] = phrase
+                list.size < Phrases.MAX -> list += phrase
+            }
+            Phrases.save(this@KeyboardService, list)
+            endPhraseEdit(backToPanel = true)
+        }
+
+        override fun onDelete() {
+            val list = Phrases.load(this@KeyboardService).toMutableList()
+            if (editIndex in list.indices) {
+                list.removeAt(editIndex)
+                Phrases.save(this@KeyboardService, list)
+            }
+            endPhraseEdit(backToPanel = true)
+        }
+
+        override fun onCancel() = endPhraseEdit(backToPanel = true)
+    }
+
+    /** 패널에서 고를 상용문구([index], -1 = 새 문구)를 키보드 위 편집줄에서 고친다 */
+    private fun startPhraseEdit(index: Int) {
+        val bar = phraseBar ?: PhraseEditBar(this, phraseBarListener, view.theme).also {
+            phraseBar = it
+            root.addView(it, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, phraseBarHeightPx(), android.view.Gravity.TOP))
+        }
+        composer.reset()
+        editIndex = index
+        bar.start(Phrases.load(this).getOrNull(index).orEmpty(), canDelete = index >= 0)
+        editConnection = bar.inputConnection
+        bar.visibility = View.VISIBLE
+        quickPanel.visibility = View.GONE
+        view.visibility = View.VISIBLE
+        refreshFnTab()
+    }
+
+    /** 편집을 끝낸다. [backToPanel]이면 편집 모드 패널로 돌아가 이어서 고칠 수 있게 한다 */
+    private fun endPhraseEdit(backToPanel: Boolean) {
+        if (editConnection == null) return
+        composer.reset()
+        editConnection = null
+        phraseBar?.visibility = View.GONE
+        refreshFnTab()
+        if (backToPanel) showQuickPanel(QuickPanel.TAB_PHRASES, editing = true)
+    }
+
+    private fun phraseBarHeightPx() = (44 * resources.displayMetrics.density).toInt()
+
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        endPhraseEdit(backToPanel = false)      // 다른 입력창으로 넘어가면 편집은 저장하지 않고 닫는다
         if (!restarting) deletions.clear()
         // 이전 조합이 입력창에 남아 있으면 확정만 하고 비운다 (남겨 두면 다음 자모가 그 글자를 덮어쓴다)
         if (composer.isComposing) currentInputConnection?.finishComposingText()
@@ -452,6 +533,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     /** 키보드만 내려가도(입력칸은 그대로) 음성인식을 끝낸다: 안 보이는 채로 마이크가 계속 듣지 않게 */
     override fun onFinishInputView(finishingInput: Boolean) {
+        endPhraseEdit(backToPanel = false)      // 키보드가 내려가면 편집은 저장하지 않고 닫는다
         abortVoice()
         flushComposing()      // 키보드를 내리면 조합 중인 글자를 확정 (다시 올렸을 때 덮어쓰지 않게)
         super.onFinishInputView(finishingInput)
@@ -476,6 +558,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         candidatesStart: Int, candidatesEnd: Int,
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (editConnection != null) return      // 앱 입력창 알림: 편집줄의 조합과는 무관
         if (SelectionUpdatePolicy.shouldResetComposition(
                 composer.isComposing, newSelStart, newSelEnd, candidatesEnd,
                 SystemClock.uptimeMillis() - lastEditTime,

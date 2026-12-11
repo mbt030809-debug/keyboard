@@ -23,4 +23,9 @@ class PhrasesTest {
         assertEquals(true, Phrases.DEFAULT.size > 4)
         assertEquals(true, Phrases.MAX >= 30)
     }
+
+    @Test fun cleanMakesOneLine() {
+        assertEquals("가 나 다", Phrases.clean("  가\n나 \n  다 "))
+        assertEquals("", Phrases.clean(" \n "))
+    }
 }

@@ -23,6 +23,8 @@ class QuickPanelTest {
     private val tabs = ArrayList<Int>()
     private var cleared = 0
     private var closed = 0
+    private val edited = ArrayList<Int>()
+    private var added = 0
     private lateinit var panel: QuickPanel
 
     @Before fun setUp() {
@@ -34,6 +36,8 @@ class QuickPanelTest {
                 override fun onClearClips() { cleared++ }
                 override fun onClose() { closed++ }
                 override fun onTabChanged(tab: Int) { tabs += tab }
+                override fun onEditPhrase(index: Int) { edited += index }
+                override fun onAddPhrase() { added++ }
             },
         )
     }
@@ -115,5 +119,35 @@ class QuickPanelTest {
     @Test fun closeButtonCloses() {
         texts(panel).first { it.text == "✕" && it.parent === panel.getChildAt(0) }.performClick()
         assertEquals(1, closed)
+    }
+
+    @Test fun editButtonSwitchesPhraseTapsFromInsertToEdit() {
+        panel.open(phrases, clips, QuickPanel.TAB_PHRASES)
+        assertTrue("편집을 켜기 전에는 + 칸이 없다", "+ 추가" !in bodyTexts())
+        panel.editButton.performClick()
+        assertTrue(panel.editing)
+        assertEquals("완료", panel.editButton.text.toString())
+        texts(body()).first { it.text == "감사합니다" }.performClick()
+        texts(body()).first { it.text == "+ 추가" }.performClick()
+        assertEquals(listOf(1), edited)
+        assertEquals(1, added)
+        assertTrue("편집 중에는 입력하지 않는다", inserted.isEmpty())
+        panel.editButton.performClick()
+        texts(body()).first { it.text == "감사합니다" }.performClick()
+        assertEquals(listOf("감사합니다"), inserted)
+    }
+
+    @Test fun canOpenInEditModeAndEditButtonOnlyOnPhrasesTab() {
+        panel.open(emptyList(), clips, QuickPanel.TAB_PHRASES, editing = true)
+        assertEquals(listOf("+ 추가"), bodyTexts())                          // 비어 있어도 바로 추가할 수 있다
+        assertEquals(View.VISIBLE, panel.editButton.visibility)
+        panel.clipsTab.performClick()
+        assertEquals(View.INVISIBLE, panel.editButton.visibility)
+    }
+
+    @Test fun noAddCellWhenFull() {
+        val full = (1..com.mbt.keyboard.phrase.Phrases.MAX).map { "문구$it" }
+        panel.open(full, clips, QuickPanel.TAB_PHRASES, editing = true)
+        assertTrue("+ 추가" !in bodyTexts())
     }
 }

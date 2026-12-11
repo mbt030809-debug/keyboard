@@ -2,7 +2,7 @@ package com.mbt.keyboard.phrase
 
 import android.content.Context
 
-/** 상용문구: 엔터 길게 누르기로 입력. 설정 화면에서 한 줄에 하나씩 편집. */
+/** 상용문구: 엔터 길게 누르기로 입력. 설정 화면(한 줄에 하나씩) 또는 패널의 편집 버튼으로 편집. */
 object Phrases {
     const val MAX = 100
 
@@ -38,4 +38,10 @@ object Phrases {
     fun saveRaw(context: Context, raw: String) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, raw).apply()
     }
+
+    /** 패널에서 고친 목록을 저장 (설정 화면과 같은 원문 형식) */
+    fun save(context: Context, phrases: List<String>) = saveRaw(context, phrases.joinToString("\n"))
+
+    /** 편집줄에 입력한 글 → 문구 한 줄 (줄바꿈은 공백으로, 앞뒤 공백 제거) */
+    fun clean(text: String): String = text.replace(Regex("\\s*\\n\\s*"), " ").trim()
 }
