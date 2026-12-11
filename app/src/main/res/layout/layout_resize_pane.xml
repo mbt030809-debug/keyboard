@@ -6,41 +6,40 @@
     android:background="@android:color/transparent"
     android:orientation="vertical">
 
-    <!-- 항목 칩 바: 4dp 그리드 정렬 -->
+    <!-- 위쪽 줄: 안내 한 줄 + 터치 인식 칩 + 한/영 칩 (부위는 아래 미리보기를 직접 눌러 고른다) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="8dp"
+        android:paddingEnd="16dp">
 
-    <HorizontalScrollView
-        android:layout_width="0dp"
-        android:layout_weight="1"
-        android:layout_height="wrap_content"
-        android:scrollbars="none">
+        <TextView
+            android:id="@+id/resizeHint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:textColor="@color/text_secondary"
+            android:textSize="13sp" />
 
-        <com.google.android.material.chip.ChipGroup
-            android:id="@+id/pageChips"
+        <com.google.android.material.chip.Chip
+            android:id="@+id/hitChip"
+            style="@style/Widget.Mbt.Chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:paddingStart="16dp"
-            android:paddingTop="8dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="4dp"
-            app:chipSpacingHorizontal="8dp"
-            app:selectionRequired="true"
-            app:singleLine="true"
-            app:singleSelection="true" />
-    </HorizontalScrollView>
+            android:layout_marginStart="8dp"
+            android:checkable="true"
+            android:text="@string/resize_hit_chip" />
 
-    <com.google.android.material.chip.Chip
-        android:id="@+id/langChip"
-        style="@style/Widget.Mbt.Chip"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginEnd="16dp"
-        android:layout_marginTop="4dp"
-        android:checkable="false" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/langChip"
+            style="@style/Widget.Mbt.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:checkable="false" />
 
     </LinearLayout>
 

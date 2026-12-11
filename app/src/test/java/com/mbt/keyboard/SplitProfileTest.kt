@@ -119,10 +119,10 @@ class SplitProfileTest {
     fun resizeScreenOnFoldedLandscapeEditsOnlyTheLandscapeGap() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                a.findViewById<com.google.android.material.chip.ChipGroup>(R.id.pageChips).getChildAt(4).performClick()   // ⑤ 갈라짐
                 val container = a.findViewById<android.view.ViewGroup>(R.id.previewContainer)
                 val hr = container.getChildAt(0)
                 val ov = (0 until container.childCount).map { container.getChildAt(it) }.filterIsInstance<ResizeOverlayView>().single()
+                ov.select(ResizeOverlayView.Part.SPLIT)                                       // 갈라진 틈
                 hr.layout(0, 50, 1000, 450)
                 ov.layout(0, 0, 1000, 500)
                 val t = android.os.SystemClock.uptimeMillis()

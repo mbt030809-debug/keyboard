@@ -3,10 +3,10 @@ package com.mbt.keyboard
 import android.view.MotionEvent
 import android.view.View
 import androidx.test.core.app.ActivityScenario
-import com.google.android.material.chip.ChipGroup
 import com.mbt.keyboard.settings.KeyboardGeometry
 import com.mbt.keyboard.settings.Prefs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +53,7 @@ class ResizePaneTest {
                 tabs.getTabAt(3)!!.select()
                 assertEquals(View.VISIBLE, a.findViewById<View>(R.id.sectionScreen).visibility)
                 assertTrue(a.findViewById<View>(R.id.previewContainer) != null)
-                assertEquals(5, a.findViewById<ChipGroup>(R.id.pageChips).childCount)
+                assertTrue(a.findViewById<View>(R.id.hitChip) != null)
             }
         }
     }
@@ -64,42 +64,79 @@ class ResizePaneTest {
         v.dispatchTouchEvent(MotionEvent.obtain(t, t + 10, MotionEvent.ACTION_UP, 1f, 1f, 0))
     }
 
-    private fun chips(a: SettingsActivity) = a.findViewById<ChipGroup>(R.id.pageChips)
-    private fun goTo(a: SettingsActivity, page: Int) { chips(a).getChildAt(page).performClick() }
+    private fun goTo(a: SettingsActivity, part: ResizeOverlayView.Part?) { overlay(a).select(part) }
     private fun controls(a: SettingsActivity) = a.findViewById<android.view.ViewGroup>(R.id.pageControls)
     private fun step(a: SettingsActivity, row: Int, plus: Boolean) =
         press(controls(a).getChildAt(row).findViewById(if (plus) R.id.stepPlus else R.id.stepMinus))
     private fun value(a: SettingsActivity, row: Int) =
         controls(a).getChildAt(row).findViewById<android.widget.TextView>(R.id.stepValue).text.toString()
-    private fun title(a: SettingsActivity) = a.findViewById<android.widget.TextView>(R.id.pageTitle).text.toString()
+    private fun labels(a: SettingsActivity) = (0 until controls(a).childCount).mapNotNull {
+        controls(a).getChildAt(it).findViewById<android.widget.TextView?>(R.id.stepLabel)?.text?.toString()
+    }
 
     private fun previewHost(a: SettingsActivity) =
         a.findViewById<android.view.ViewGroup>(R.id.previewContainer).getChildAt(0) as android.widget.FrameLayout
     private fun previewKeyboard(a: SettingsActivity) = previewHost(a).getChildAt(0) as com.mbt.keyboard.ime.KeyboardView
 
-    @Test fun sevenTabsInPriorityOrderAndTheFirstIsSelected() {
+    @Test fun opensWithNothingPickedAndTappingAPartShowsOnlyItsControls() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                assertEquals(5, chips(a).childCount)
-                assertTrue(title(a).startsWith("① 전체 크기"))
-                listOf("② 키 사이 간격", "③ 보조키", "④ 터치 인식 영역", "⑤ 갈라진 자판").forEachIndexed { i, t ->
-                    goTo(a, i + 1)
-                    assertTrue("${title(a)} vs $t", title(a).startsWith(t))
-                }
+                assertTrue(labels(a).isEmpty())                                   // 처음엔 안내 한 줄
+                goTo(a, ResizeOverlayView.Part.FRAME)
+                assertTrue(labels(a).contains("세로 크기"))
+                assertTrue(labels(a).contains(a.getString(R.string.resize_width)))   // 가로 길이 다시 보임
+                goTo(a, ResizeOverlayView.Part.KEYS)
+                assertEquals(listOf(a.getString(R.string.resize_key_gap), a.getString(R.string.resize_row_gap)), labels(a))
+                goTo(a, ResizeOverlayView.Part.SPACE)
+                assertEquals(listOf(a.getString(R.string.resize_space_row)), labels(a))
+                goTo(a, ResizeOverlayView.Part.HIT)
+                assertTrue(a.findViewById<com.google.android.material.chip.Chip>(R.id.hitChip).isChecked)
+                assertEquals(4, labels(a).size)
+                goTo(a, null)
+                assertTrue(labels(a).isEmpty())
             }
         }
     }
 
-    @Test fun chipsWalkThroughAllSixPages() {
+    @Test fun tappingAPartInThePreviewPicksItAndTappingAgainLetsGo() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                goTo(a, 1)
-                assertTrue(title(a).startsWith("② "))
-                assertTrue(chips(a).getChildAt(1).let { (it as com.google.android.material.chip.Chip).isChecked })
-                goTo(a, 3)
-                assertTrue(title(a).startsWith("④ "))
-                goTo(a, 0)
-                assertTrue(title(a).startsWith("① "))
+                val ov = overlay(a)
+                val hr = previewHost(a)
+                hr.layout(0, 50, 1000, 450)
+                ov.layout(0, 0, 1000, 500)
+                val cx = (hr.left + hr.right) / 2f
+                val cy = hr.top + hr.height * 0.4f
+                drag(ov, cx, cy, cx, cy)
+                assertEquals(ResizeOverlayView.Part.KEYS, ov.part)
+                drag(ov, cx, cy, cx, cy)
+                assertEquals(null, ov.part)
+            }
+        }
+    }
+
+    @Test fun slowDragMovesAQuarterAndFastDragFollowsTheFinger() {
+        assertEquals(DragGain.LOW, DragGain.of(0.05f), 0.0001f)
+        assertEquals(1f, DragGain.of(2f), 0.0001f)
+        assertTrue(DragGain.of(0.4f) > DragGain.LOW && DragGain.of(0.4f) < 1f)
+        assertTrue(DragGain.of(0.3f) < DragGain.of(0.6f))
+    }
+
+    @Test fun tabPartShowsTabBackgroundWidth() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs.setNumberKeysLeft(ctx, true)
+        Prefs.setFnTabEnabled(ctx, true)
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.TAB)
+                val i = labels(a).indexOf(a.getString(R.string.resize_tab_pad))
+                assertTrue(i >= 0)
+                val before = Prefs.geometry(a, large = false).fnTabPadDp
+                val row = (0 until controls(a).childCount).map { controls(a).getChildAt(it) }
+                    .first { it.findViewById<android.widget.TextView?>(R.id.stepLabel)?.text == a.getString(R.string.resize_tab_pad) }
+                press(row.findViewById(R.id.stepPlus))
+                assertEquals(before + 1, Prefs.geometry(a, large = false).fnTabPadDp)
+                assertFalse(labels(a).any { it.contains("위치 이동") })
             }
         }
     }
@@ -119,6 +156,7 @@ class ResizePaneTest {
     @Test fun sizePageUsesDirectDragWithoutStepperButtons() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.FRAME)
                 assertTrue(a.findViewById<View>(R.id.stepPlus) != null)
                 val ov = overlay(a)
                 val hr = previewHost(a)
@@ -134,7 +172,7 @@ class ResizePaneTest {
     fun splitGapShowsOnLargeScreenSeparatelyFromPhoneAndResetRestoresEverything() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                goTo(a, 4)                                          // ⑤ 갈라짐
+                goTo(a, ResizeOverlayView.Part.SPLIT)                // 갈라진 틈
                 assertTrue(controls(a).childCount >= 3)             // 스위치 2개 + 갈라진 정도
                 assertTrue(a.findViewById<View>(R.id.switchSplit) != null)
                 assertTrue(a.findViewById<View>(R.id.switchSplitDup) != null)
@@ -153,15 +191,14 @@ class ResizePaneTest {
     @Test fun gapAndNumGapUseSteppersWhileTabUsesDirectDrag() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                goTo(a, 1)                                                                   // ② 간격
+                goTo(a, ResizeOverlayView.Part.KEYS)                                         // 글자 키
                 step(a, 0, plus = true)                                                      // 가로 +1
                 step(a, 1, plus = false); step(a, 1, plus = false)                         // 세로 -2
-                goTo(a, 2)                                                                   // ③ 보조탭
+                goTo(a, ResizeOverlayView.Part.NUM)                                          // 숫자
                 assertTrue(a.findViewById<View>(R.id.radioNumberPos) != null)
                 assertTrue(a.findViewById<View>(R.id.switchFnTab) != null)
                 assertTrue(a.findViewById<View>(R.id.stepPlus) != null)
-                assertEquals(View.VISIBLE, a.findViewById<View>(R.id.pageNote).visibility)
-                step(a, 2, plus = true); step(a, 2, plus = true)                 // ③ 보조키 안 숫자줄 여백 +2
+                step(a, 2, plus = true); step(a, 2, plus = true)                 // 숫자줄 여백 +2 (0번은 스위치 줄)
                 val g = Prefs.geometry(a, large = false)
                 assertEquals(7, g.keyGapDp); assertEquals(4, g.rowGapDp)
                 assertEquals(8, g.numRowGapDp)
@@ -172,7 +209,7 @@ class ResizePaneTest {
     @Test fun hitZonePageShowsReadoutsAndResetRestoresTheDefaults() {
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
-                goTo(a, 3)
+                goTo(a, ResizeOverlayView.Part.HIT)
                 assertTrue(a.findViewById<View>(R.id.stepPlus) != null)
 
             }
