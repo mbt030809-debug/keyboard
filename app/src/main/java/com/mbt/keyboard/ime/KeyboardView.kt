@@ -5,7 +5,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Path
 import android.graphics.Shader
 import android.graphics.Paint
@@ -825,7 +824,7 @@ class KeyboardView(context: Context) : View(context) {
             for ((fx, fy, rr, c) in blobs) {
                 val r = max(w, h) * rr
                 val cx = w * fx; val cy = h * fy
-                bgPaint.shader = android.graphics.RadialGradient(
+                bgPaint.shader = gradients.radial(
                     cx - r * 0.22f, cy - r * 0.22f, r,
                     intArrayOf(0xFFFFFFFF.toInt(), c, c, (c and 0x00FFFFFF) or 0xCC000000.toInt(), c and 0x00FFFFFF),
                     floatArrayOf(0f, 0.28f, 0.68f, 0.84f, 1f),
@@ -836,7 +835,7 @@ class KeyboardView(context: Context) : View(context) {
         } else {
             for ((fx, fy, rr, c) in blobs) {
                 val r = max(w, h) * rr
-                bgPaint.shader = android.graphics.RadialGradient(w * fx, h * fy, r, c, c and 0x00FFFFFF, Shader.TileMode.CLAMP)
+                bgPaint.shader = gradients.radial(w * fx, h * fy, r, c, c and 0x00FFFFFF, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, w, h, bgPaint)
             }
         }
@@ -912,6 +911,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     
 
     private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gradients = GradientCache()
     private val backdropSaturation = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(BACKDROP_SATURATION) })
     private var lastPressFrameMs = 0L
 
@@ -1121,7 +1121,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val rimRight = (0x28 * s).toInt().coerceIn(0, 255)
         glassPaint.style = Paint.Style.FILL
         glassPaint.color = 0xFFFFFFFF.toInt()
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             l, 0f, l + reedW, 0f,
             intArrayOf(
                 0x00FFFFFF,
@@ -1143,14 +1143,14 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val edgeFadeY = minOf(rh * 0.28f, (if (isPlateReed) 16f else 8f) * density)
         val fx = (edgeFadeX / rw).coerceIn(0.02f, 0.45f)
         val fy = (edgeFadeY / rh).coerceIn(0.02f, 0.45f)
-        fadeMaskPaint.shader = LinearGradient(
+        fadeMaskPaint.shader = gradients.linear(
             l, 0f, r, 0f,
             intArrayOf(0x00FFFFFF, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
             floatArrayOf(0f, fx, 1f - fx, 1f),
             Shader.TileMode.CLAMP,
         )
         canvas.drawRect(l, t, r, b, fadeMaskPaint)
-        fadeMaskPaint.shader = LinearGradient(
+        fadeMaskPaint.shader = gradients.linear(
             0f, t, 0f, b,
             intArrayOf(0x00FFFFFF, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
             floatArrayOf(0f, fy, 1f - fy, 1f),
@@ -1221,7 +1221,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             // 2. 블러: 서리 낀 젖빛 유리 확산 광택 (좌상단 + 우하단 부드러운 블룸)
             val bHi = (0x44 * bgG).toInt().coerceIn(0, 255)
             val bMid = (0x20 * bgG).toInt().coerceIn(0, 255)
-            glassPaint.shader = android.graphics.RadialGradient(
+            glassPaint.shader = gradients.radial(
                 w * 0.25f, -extra + h * 0.22f, max(w, h) * 0.68f,
                 intArrayOf((bHi shl 24) or 0xFFFFFF, (bMid shl 24) or 0xFFFFFF, 0x00FFFFFF),
                 floatArrayOf(0f, 0.48f, 1f),
@@ -1229,7 +1229,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             )
             canvas.drawRect(l, t, r, b, glassPaint)
             val b2 = (0x32 * bgG).toInt().coerceIn(0, 255)
-            glassPaint.shader = android.graphics.RadialGradient(
+            glassPaint.shader = gradients.radial(
                 w * 0.78f, h * 0.78f, max(w, h) * 0.58f,
                 intArrayOf((b2 shl 24) or (theme.accent and 0x00FFFFFF), 0x00FFFFFF),
                 floatArrayOf(0f, 1f),
@@ -1247,7 +1247,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             canvas.drawRect(l, t, r, b, glassPaint)
             glassPaint.color = 0xFFFFFFFF.toInt()
             val mHi = (0x36 * bgG).toInt().coerceIn(0, 255)
-            glassPaint.shader = android.graphics.RadialGradient(
+            glassPaint.shader = gradients.radial(
                 w * 0.24f, -extra + h * 0.20f, max(w, h) * 0.72f,
                 intArrayOf((mHi shl 24) or 0xFFFFFF, 0x00FFFFFF),
                 floatArrayOf(0f, 1f),
@@ -1263,7 +1263,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val diagTopA = (0x3A * diagScale).toInt().coerceIn(0, 255)
         val diagMidA = (0x22 * diagScale).toInt().coerceIn(0, 255)
         val diagEdgeA = (0x4A * diagScale).toInt().coerceIn(0, 255)
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             0f, -extra, w * 0.65f, h * 0.95f,
             intArrayOf(
                 (diagTopA shl 24) or 0xFFFFFF,
@@ -1280,7 +1280,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         // 좌상단 테두리와 우하단 테두리를 따라 흐르는 가장자리 유리 광택
         val topA1 = ((if (gType == 3) 0x58 else 0x44) * bgG).toInt().coerceIn(0, 255)
         val topA2 = ((if (gType == 3) 0x1E else 0x14) * bgG).toInt().coerceIn(0, 255)
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             0f, -extra, 0f, h * 0.34f,
             intArrayOf((topA1 shl 24) or 0xFFFFFF, (topA2 shl 24) or 0xFFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, 0.45f, 1f),
@@ -1290,7 +1290,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
         val brA1 = ((if (gType == 3) 0x1E else 0x14) * bgG).toInt().coerceIn(0, 255)
         val brA2 = ((if (gType == 3) 0x52 else 0x3E) * bgG).toInt().coerceIn(0, 255)
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             w * 0.38f, h * 0.66f, w, h,
             intArrayOf(0x00FFFFFF, (brA1 shl 24) or 0xFFFFFF, (brA2 shl 24) or 0xFFFFFF),
             floatArrayOf(0f, 0.62f, 1f),
@@ -1355,14 +1355,14 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     fun frostRimShader(w: Float, h: Float, strength: Float = if (glassType >= 0) bgGlassStrength else 1f): Shader {
         val s = strength.coerceIn(0f, 1f)
         val cols = IntArray(rimBaseColors.size) { scaleAlpha(rimBaseColors[it], s) }
-        return LinearGradient(0f, 0f, w, h, cols, rimBaseStops, Shader.TileMode.CLAMP)
+        return gradients.linear(0f, 0f, w, h, cols, rimBaseStops, Shader.TileMode.CLAMP)
     }
 
     /** 가장자리 안쪽 부드러운 림 그라데이션: 테두리 곡선을 따라 은은하게 감싸는 빛반사 */
     fun frostInnerRimShader(w: Float, h: Float, strength: Float = if (glassType >= 0) bgGlassStrength else 1f): Shader {
         val s = strength.coerceIn(0f, 1f)
         val cols = IntArray(innerRimBaseColors.size) { scaleAlpha(innerRimBaseColors[it], s) }
-        return LinearGradient(0f, 0f, w, h, cols, rimBaseStops, Shader.TileMode.CLAMP)
+        return gradients.linear(0f, 0f, w, h, cols, rimBaseStops, Shader.TileMode.CLAMP)
     }
 
     private val domeClipPath = Path()
@@ -1409,7 +1409,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val rimTopA = if (isPlate) 0x58 else 0x4A
         val rimSideA = if (isPlate) 0xEA else 0xEA
         val rimBotA = if (isPlate) 0x5E else 0x52
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             0f, r.top, 0f, r.bottom,
             intArrayOf(
                 scaleAlpha((rimTopA shl 24) or 0xFFFFFF, s),
@@ -1454,7 +1454,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 Path.Direction.CW,
             )
         }
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             0f, topY0, 0f, topY0 + topReach,
             intArrayOf(
                 scaleAlpha(((if (isPlate) (if (dh < 90f * density) 0x6A else 0x9C) else 0xA2) shl 24) or 0xFFFFFF, s),
@@ -1488,7 +1488,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 Path.Direction.CW,
             )
         }
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             0f, botY0 - botReach, 0f, botY0,
             intArrayOf(
                 0x00FFFFFF,
@@ -1565,7 +1565,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val pillowW = (if (isPlate) 20.0f else 8.5f) * density
         glassPaint.style = Paint.Style.STROKE
         glassPaint.strokeWidth = pillowW
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             r.left, r.top, r.right, r.bottom,
             intArrayOf(
                 scaleAlpha(((if (isPlate) 0x5A else 0x4E) shl 24) or 0xFFFFFF, s),
@@ -1580,7 +1580,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
         // 3. 안쪽 2차 새틴 베벨 (가장자리에서 부드럽게 감기는 입체감)
         glassPaint.strokeWidth = (if (isPlate) 7.5f else 3.6f) * density
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             r.left, r.top, r.right, r.bottom,
             intArrayOf(
                 scaleAlpha(((if (isPlate) 0x68 else 0x5C) shl 24) or 0xFFFFFF, s),
@@ -1594,7 +1594,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
         // 4. 바깥 0dp 새틴 무광 테두리 림 (거울처럼 날카롭지 않고 은은한 젖빛 윤곽)
         glassPaint.strokeWidth = (if (isPlate) 1.6f else 1.2f) * density
-        glassPaint.shader = LinearGradient(
+        glassPaint.shader = gradients.linear(
             r.left, r.top, r.right, r.bottom,
             intArrayOf(
                 scaleAlpha(0x88FFFFFF.toInt(), s),
@@ -1625,7 +1625,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.restore()
         // 맨 위 띠는 반투명(뒤 앱이 비침) → 아래로 부드럽게 불투명해져 판과 이어진다 (단, 보조탭이 이어진 구간은 이어진 유리로 유지)
         if (!(fnTabDocked && fnTab)) {
-            fadeMaskPaint.shader = LinearGradient(0f, 0f, 0f, frostFadePx(), ((frostFadeAlpha * 255f).toInt().coerceIn(0, 255) shl 24) or 0x00FFFFFF, 0xFFFFFFFF.toInt(), Shader.TileMode.CLAMP)
+            fadeMaskPaint.shader = gradients.linear(0f, 0f, 0f, frostFadePx(), ((frostFadeAlpha * 255f).toInt().coerceIn(0, 255) shl 24) or 0x00FFFFFF, 0xFFFFFFFF.toInt(), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, fadeMaskPaint)
         }
         canvas.restoreToCount(layer)
@@ -1746,7 +1746,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 val aMid = (baseA * 0.74f * glassTrans).toInt().coerceIn(0, 255)
                 val aBot = (baseA * 0.90f * glassTrans).toInt().coerceIn(0, 255)
                 glassPaint.color = 0xFFFFFFFF.toInt()
-                glassPaint.shader = LinearGradient(
+                glassPaint.shader = gradients.linear(
                     r.left, r.top, r.right, r.bottom,
                     intArrayOf((aTop shl 24) or liftRgb, (aMid shl 24) or rgb, (aBot shl 24) or rgb),
                     floatArrayOf(0f, 0.5f, 1f),
@@ -1781,7 +1781,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val topMidA = (0x1A * keyG).toInt().coerceIn(0, 255)
             val botMidA = (0x18 * keyG).toInt().coerceIn(0, 255)
             val botA = (0x46 * keyG).toInt().coerceIn(0, 255)
-            glassPaint.shader = LinearGradient(
+            glassPaint.shader = gradients.linear(
                 0f, r.top, 0f, r.bottom,
                 intArrayOf(
                     (topA shl 24) or 0xFFFFFF,
@@ -1798,7 +1798,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
             val tlEdgeA = (0x4C * keyG).toInt().coerceIn(0, 255)
             val brEdgeA = (0x54 * keyG).toInt().coerceIn(0, 255)
-            glassPaint.shader = LinearGradient(
+            glassPaint.shader = gradients.linear(
                 r.left, r.top, r.right, r.bottom,
                 intArrayOf(
                     (tlEdgeA shl 24) or 0xFFFFFF,
@@ -1815,7 +1815,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         if (gType == 1) {
             // 블러: 서리 낀 젖빛 확산 광택을 키캡 내부에 은은하게 추가
             val frostInnerA = (0x34 * keyG).toInt().coerceIn(0, 255)
-            glassPaint.shader = android.graphics.RadialGradient(
+            glassPaint.shader = gradients.radial(
                 r.centerX(), r.centerY(), max(w, h) * 0.65f,
                 intArrayOf(0x08FFFFFF, (frostInnerA shl 24) or 0xFFFFFF),
                 floatArrayOf(0.2f, 1f),
@@ -1853,7 +1853,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             glassPaint.color = 0xFFFFFFFF.toInt()
             val innerIns = 1.2f * density
             glassPaint.strokeWidth = 1.25f * density
-            glassPaint.shader = LinearGradient(
+            glassPaint.shader = gradients.linear(
                 r.left, r.top, r.right, r.bottom,
                 intArrayOf(
                     scaleAlpha(0x9CFFFFFF.toInt(), keyG),
@@ -1871,7 +1871,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
             val rimW = 1.15f * density
             glassPaint.strokeWidth = rimW
-            glassPaint.shader = LinearGradient(
+            glassPaint.shader = gradients.linear(
                 r.left, r.top, r.right, r.bottom,
                 intArrayOf(
                     scaleAlpha(0xFFFFFFFF.toInt(), keyG),
@@ -1942,7 +1942,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val aMid = (alpha * 0.85f + 0.5f).toInt().coerceIn(0, 255)
         val aEdge = (alpha * 0.65f + 0.5f).toInt().coerceIn(0, 255)
         bgPaint.color = 0xFFFFFFFF.toInt()
-        bgPaint.shader = LinearGradient(
+        bgPaint.shader = gradients.linear(
             0f, 0f, right, bottom,
             intArrayOf(alpha shl 24, aMid shl 24, aEdge shl 24),
             floatArrayOf(0f, 0.55f, 1f),
@@ -2696,7 +2696,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.restoreToCount(layer)                                           // 키 레이어를 배경 위에 합성
         val base = theme.enterKey or (0xFF shl 24)
         val rgb = base and 0x00FFFFFF
-        paint.shader = android.graphics.RadialGradient(
+        paint.shader = gradients.radial(
             c.x - r * 0.25f, c.y - r * 0.3f, r * 1.4f,
             intArrayOf(lerpColor(base, 0xFFFFFFFF.toInt(), 0.35f), base, lerpColor(base, 0xFF000000.toInt(), 0.25f)),
             floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP,
