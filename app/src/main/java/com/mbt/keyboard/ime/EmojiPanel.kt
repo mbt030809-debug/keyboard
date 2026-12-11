@@ -93,6 +93,7 @@ class EmojiPanel(
     }
 
     private fun render() {
+        renderedRecent = recent.items()
         styleTab(tabEmoticon, tab == TAB_EMOTICON)
         styleTab(tabEmoji, tab == TAB_EMOJI)
         container.removeAllViews()
@@ -155,8 +156,14 @@ class EmojiPanel(
         }
     }
 
+    /** 마지막으로 그린 최근 줄 (바뀌지 않았으면 다시 열 때 버튼 수백 개를 새로 만들지 않는다) */
+    private var renderedRecent: List<String>? = null
+
     /** 패널을 다시 열 때 호출: 최근 줄을 갱신하고 맨 위로 돌아간다 */
-    fun refresh() = render()
+    fun refresh() {
+        if (renderedRecent == recent.items()) { scroll.scrollTo(0, 0); return }
+        render()
+    }
 
     private fun withAlpha(color: Int, alpha: Int) = (color and 0x00FFFFFF) or (alpha shl 24)
 

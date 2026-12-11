@@ -193,6 +193,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      */
     internal fun applyTheme() {
         val theme = KeyboardTheme.current(this)
+        if (theme == view.theme) return      // 회전·폴드 등 다른 설정 변경: 색이 그대로면 패널을 새로 만들지 않는다
         view.theme = theme
         view.invalidate()
         fnTab.theme = theme
