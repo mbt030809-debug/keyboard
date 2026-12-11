@@ -263,7 +263,7 @@ class ResizePane(
             { "${geometry.fnTabWidthPct}%" },
             { geometry.fnTabWidthPct > KeyboardGeometry.FN_TAB_WIDTH_MIN },
             { geometry.fnTabWidthPct < (if (!numSplit) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX) })
-        // 쓰이지만 조절 화면이 없던 보조탭 바탕 폭
+        // 쓰이지만 조절 화면이 없던 보조탭 바탕 폭 (탭 여백)
         addStepper(R.string.resize_tab_pad, { geometry = geometry.copy(fnTabPadDp = geometry.fnTabPadDp + it).clamped() }, { "${geometry.fnTabPadDp}dp" },
             { geometry.fnTabPadDp > KeyboardGeometry.FN_TAB_PAD_MIN }, { geometry.fnTabPadDp < KeyboardGeometry.FN_TAB_PAD_MAX })
         if (numSplit) {

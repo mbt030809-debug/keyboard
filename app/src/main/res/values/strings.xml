@@ -84,7 +84,6 @@
     <string name="resize_desc_hit">화면에는 안 보이지만 손가락이 닿았을 때 어느 줄로 볼지 정하는 경계예요. + 면 아래로 넓히고 − 면 위로 좁혀요</string>
     <string name="resize_page_split">갈라짐</string>
     <string name="resize_hit_chip">터치 인식</string>
-    <string name="resize_tab_pad">보조탭 바탕 폭</string>
     <string name="resize_title_split">⑤ 갈라진 자판</string>
     <string name="resize_badge_split">좌우 나눠쓰기</string>
     <string name="resize_desc_split">자판 가운데를 비우고 양손으로 나눠 쳐요</string>
