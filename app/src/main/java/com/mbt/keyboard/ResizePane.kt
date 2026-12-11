@@ -404,7 +404,7 @@ class ResizePane(
             setOnCheckedChangeListener { _, checked ->
                 Prefs.setNumberKeysLeft(context, checked == R.id.radioNumberLeft)
                 // 선택 처리 중에 이 뷰를 지우지 않도록 다음 순서에 다시 그린다
-                post { showPart(overlay.part) }
+                post { showPart(this@ResizePane.overlay.part) }
             }
         }
         val swTab = MaterialSwitch(context).apply {
@@ -414,7 +414,7 @@ class ResizePane(
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
             setOnCheckedChangeListener { _, on ->
                 Prefs.setFnTabEnabled(context, on)
-                post { showPart(overlay.part) }
+                post { showPart(this@ResizePane.overlay.part) }
             }
         }
         row.addView(numberPos)
@@ -430,7 +430,7 @@ class ResizePane(
             setOnCheckedChangeListener { _, checked ->
                 save(checked)
                 // 선택 처리 중에 이 뷰를 지우지 않도록 다음 순서에 다시 그린다
-                post { refresh(); showPart(overlay.part) }
+                post { refresh(); showPart(this@ResizePane.overlay.part) }
             }
         }
         root.findViewById<ViewGroup>(R.id.pageControls).addView(
