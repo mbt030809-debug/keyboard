@@ -8,7 +8,9 @@ package com.mbt.keyboard.ime
  * `ㅇ`+`ㅏ`가 `ㅇ ㅏ`로 갈라진다.
  *
  * 구분 방법: 알림에 조합 영역이 아예 없고(candidatesEnd < 0) 우리가 방금(짧은 시간 안에) 직접 편집했다면
- * 우리 편집에 대한 옛 알림으로 보고 무시한다.
+ * 우리 편집에 대한 옛 알림일 수 있다. 다만 그 사이 사용자가 다른 곳을 탭했을 수도 있으므로
+ * 실제 입력창 커서 바로 앞이 지금 조합 중인 글자인지([cursorAfterComposing])까지 확인한 뒤에만 무시한다.
+ * (확인하지 않으면 조합 글자가 옛 자리와 새 자리에 두 번 들어간다)
  */
 object SelectionUpdatePolicy {
 
@@ -21,9 +23,10 @@ object SelectionUpdatePolicy {
         newSelEnd: Int,
         candidatesEnd: Int,
         msSinceOwnEdit: Long,
+        cursorAfterComposing: () -> Boolean = { true },
     ): Boolean {
         if (!isComposing) return false
-        if (candidatesEnd < 0 && msSinceOwnEdit in 0..STALE_WINDOW_MS) return false   // 옛 알림
+        if (candidatesEnd < 0 && msSinceOwnEdit in 0..STALE_WINDOW_MS) return !cursorAfterComposing()   // 옛 알림이면 유지
         return newSelStart != candidatesEnd || newSelEnd != candidatesEnd
     }
 }

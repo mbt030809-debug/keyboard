@@ -29,6 +29,12 @@ class SelectionUpdatePolicyTest {
         assertFalse(reset(true, 5, 5, -1, SelectionUpdatePolicy.STALE_WINDOW_MS))
     }
 
+    @Test fun quickTapElsewhereRightAfterOurEditEndsComposition() {
+        // 옛 알림처럼 보여도 입력창 커서 앞이 조합 중인 글자가 아니면 사용자가 커서를 옮긴 것
+        assertTrue(SelectionUpdatePolicy.shouldResetComposition(true, 2, 2, -1, 20) { false })
+        assertFalse(SelectionUpdatePolicy.shouldResetComposition(true, 5, 5, -1, 20) { true })
+    }
+
     @Test fun noComposingRegionLongAfterOurEditMeansTheAppDroppedIt() {
         assertTrue(reset(true, 5, 5, -1, SelectionUpdatePolicy.STALE_WINDOW_MS + 1))
     }

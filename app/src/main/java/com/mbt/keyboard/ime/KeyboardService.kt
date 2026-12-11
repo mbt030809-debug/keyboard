@@ -420,6 +420,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         if (!restarting) deletions.clear()
+        // 이전 조합이 입력창에 남아 있으면 확정만 하고 비운다 (남겨 두면 다음 자모가 그 글자를 덮어쓴다)
+        if (composer.isComposing) currentInputConnection?.finishComposingText()
         composer.reset()
         hideEmojiPanel()
         recordClipboard(info.inputType)      // 키보드가 꺼져 있는 동안 복사한 내용도 놓치지 않고 기록
@@ -448,6 +450,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** 키보드만 내려가도(입력칸은 그대로) 음성인식을 끝낸다: 안 보이는 채로 마이크가 계속 듣지 않게 */
     override fun onFinishInputView(finishingInput: Boolean) {
         abortVoice()
+        flushComposing()      // 키보드를 내리면 조합 중인 글자를 확정 (다시 올렸을 때 덮어쓰지 않게)
         super.onFinishInputView(finishingInput)
     }
 
@@ -473,11 +476,17 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (SelectionUpdatePolicy.shouldResetComposition(
                 composer.isComposing, newSelStart, newSelEnd, candidatesEnd,
                 SystemClock.uptimeMillis() - lastEditTime,
-            )
+            ) { cursorAfterComposing() }
         ) {
             composer.reset()
             currentInputConnection?.finishComposingText()
         }
+    }
+
+    /** 입력창 커서 바로 앞이 지금 조합 중인 글자인가 (옛 선택 알림인지 확인용, 드물게만 호출) */
+    private fun cursorAfterComposing(): Boolean {
+        val c = composer.composing
+        return currentInputConnection?.getTextBeforeCursor(c.length, 0)?.toString() == c
     }
 
     override fun onKey(key: Key) {
