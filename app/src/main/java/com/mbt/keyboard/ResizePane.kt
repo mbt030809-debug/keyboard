@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.google.android.material.chip.Chip
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.slider.Slider
 import com.mbt.keyboard.ime.FnTab
 import com.mbt.keyboard.ime.KeyboardFrame
 import com.mbt.keyboard.ime.KeyboardHost
@@ -33,8 +35,11 @@ class ResizePane(
     private val root: View,
     private val layoutInflater: LayoutInflater,
 ) {
-    private val large get() = ScreenProfile.isLarge(context)
-    private val landscape get() = ScreenProfile.isLandscape(context)
+    /** 지금 편집 중인 화면 상태. 처음엔 지금 화면, 위쪽 칩으로 다른 화면 값도 고칠 수 있다 */
+    private var large = ScreenProfile.isLarge(context)
+    private var landscape = ScreenProfile.isLandscape(context)
+    private val nowLarge = large
+    private val nowLandscape = landscape
     /** 빨콩 위치를 편집 중인 언어 (미리보기도 이 언어 자판으로 보여 준다) */
     private var nubEnglish = false
     private var geometry: KeyboardGeometry = Prefs.geometry(context, large, landscape).copy(xDp = 0, raiseDp = 0)
@@ -47,11 +52,29 @@ class ResizePane(
 
     private var splitActive = false
 
+    /** 여백 4방향, 키 간격 가로·세로를 함께 바꾸기 (이번에 열린 동안만) */
+    private var padLink = false
+    private var gapLink = false
+    /** 되돌리기: 바꾸기 전 값. 0.7초 안에 이어진 변경은 한 번으로 묶는다 */
+    private data class Snap(val g: KeyboardGeometry, val english: Boolean, val nx: Int, val ny: Int)
+    private val undo = ArrayDeque<Snap>()
+    private var lastSnap: Snap? = null
+    private var lastChangeAt = Long.MIN_VALUE / 2
+    /** 되돌리기·기본값처럼 여러 값을 한꺼번에 놓을 때는 묶음 규칙을 건너뛴다 */
+    private var skipLink = false
+    /** 화면 상태 칩: (칩 id, 펼침, 가로) */
+    private val profileChips = listOf(
+        Triple(R.id.profileFoldPortrait, false, false), Triple(R.id.profileFoldLandscape, false, true),
+        Triple(R.id.profileOpenPortrait, true, false), Triple(R.id.profileOpenLandscape, true, true),
+    )
+
     private class Stepper(
         val row: View,
         val target: ResizeOverlayView.Target,
         val hitLine: Int,
         val value: TextView,
+        val slider: Slider?,
+        val current: (() -> Int)?,
         val minus: View,
         val plus: View,
         val text: () -> String,
@@ -103,8 +126,7 @@ class ResizePane(
             onPartSelected = { showPart(it) },
             getNubOffset = { intArrayOf(nubX(), nubY()) },
             setNubOffset = { x, y ->
-                Prefs.setNubOffset(context, nubEnglish, large, landscape, x, y)
-                keyboard.reloadNubOffset()
+                setNub(x, y)
                 refresh()
             },
         )
@@ -137,9 +159,127 @@ class ResizePane(
             overlay.select(if (overlay.part == ResizeOverlayView.Part.HIT) null else ResizeOverlayView.Part.HIT)
         }
 
+        bindProfileChips()
+        root.findViewById<View>(R.id.undoChip).setOnClickListener { undoLast() }
+        root.findViewById<View>(R.id.resetChip).apply {
+            setOnClickListener {
+                val part = this@ResizePane.overlay.part
+                if (part == null) root.findViewById<TextView>(R.id.resizeHint).text = "부위를 고르거나, 길게 누르면 이 화면 값 전부 기본값"
+                else resetPart(part)
+            }
+            setOnLongClickListener { resetAll(); true }
+        }
+        root.findViewById<View>(R.id.copyChip).setOnClickListener { askCopy() }
+
         showPart(null)
         refresh()
         overlay.glow()
+    }
+
+    private fun profileName(l: Boolean, la: Boolean) = (if (l) "펼침 " else "접힘 ") + (if (la) "가로" else "세로")
+
+    /** 화면 상태 4가지 칩: 지금 화면이 아닌 것도 골라 고칠 수 있다 */
+    private fun bindProfileChips() {
+        profileChips.forEach { (id, l, la) ->
+            root.findViewById<Chip>(id).apply {
+                text = profileName(l, la) + if (l == nowLarge && la == nowLandscape) " (지금)" else ""
+                isChecked = l == large && la == landscape
+                setOnClickListener { switchProfile(l, la) }
+            }
+        }
+    }
+
+    internal fun switchProfile(l: Boolean, la: Boolean) {
+        if (l != large || la != landscape) {
+            large = l; landscape = la
+            savedGeometry = Prefs.geometry(context, large, landscape)
+            geometry = savedGeometry.copy(xDp = 0, raiseDp = 0)
+            undo.clear(); lastSnap = null
+        }
+        profileChips.forEach { (id, pl, pla) -> root.findViewById<Chip>(id).isChecked = pl == large && pla == landscape }
+        showPart(overlay.part)
+    }
+
+    private fun defaults() = KeyboardGeometry(
+        xDp = 0, raiseDp = 0,
+        gapPct = if (!large && landscape) KeyboardGeometry.GAP_NORMAL_LANDSCAPE_DEFAULT else KeyboardGeometry.GAP_DEFAULT,
+    )
+
+    /** 고른 부위의 값만 기본값으로 */
+    internal fun resetPart(part: ResizeOverlayView.Part) {
+        lastChangeAt = Long.MIN_VALUE / 2   // 기본값은 따로 한 번 되돌릴 수 있게
+        val d = defaults()
+        val g = geometry
+        skipLink = true
+        geometry = when (part) {
+            ResizeOverlayView.Part.FRAME -> g.copy(
+                heightPct = d.heightPct, widthPct = d.widthPct,
+                padLeftDp = d.padLeftDp, padTopDp = d.padTopDp, padRightDp = d.padRightDp, padBottomDp = d.padBottomDp,
+                gapPct = if (!large && landscape) d.gapPct else g.gapPct,
+            )
+            ResizeOverlayView.Part.KEYS -> g.copy(keyGapDp = d.keyGapDp, rowGapDp = d.rowGapDp)
+            ResizeOverlayView.Part.NUM -> g.copy(numHeightPct = d.numHeightPct, numRowGapDp = d.numRowGapDp)
+            ResizeOverlayView.Part.SPACE -> g.copy(spaceRowPct = d.spaceRowPct)
+            ResizeOverlayView.Part.TAB -> g.copy(
+                fnTabHeightPct = d.fnTabHeightPct, fnTabWidthPct = d.fnTabWidthPct, fnTabPadDp = d.fnTabPadDp,
+                fnTabXdp = d.fnTabXdp, fnTabYdp = d.fnTabYdp,
+            )
+            ResizeOverlayView.Part.SPLIT -> g.copy(gapPct = d.gapPct)
+            ResizeOverlayView.Part.HIT -> g.copy(hit0Dp = d.hit0Dp, hit1Dp = d.hit1Dp, hit2Dp = d.hit2Dp, hit3Dp = d.hit3Dp)
+            ResizeOverlayView.Part.NUB -> { setNub(0, 0); g }
+        }
+        refresh()
+        skipLink = false
+        lastChangeAt = Long.MIN_VALUE / 2
+        showPart(part)
+    }
+
+    /** 이 화면 상태의 값 전부 기본값으로 (되돌리기로 돌릴 수 있다) */
+    internal fun resetAll() {
+        lastChangeAt = Long.MIN_VALUE / 2   // 기본값은 따로 한 번 되돌릴 수 있게
+        skipLink = true
+        geometry = defaults()
+        setNub(0, 0)
+        refresh()
+        skipLink = false
+        lastChangeAt = Long.MIN_VALUE / 2
+        showPart(overlay.part)
+    }
+
+    internal fun undoLast() {
+        val s = undo.removeLastOrNull() ?: return
+        skipLink = true
+        geometry = s.g
+        Prefs.setNubOffset(context, s.english, large, landscape, s.nx, s.ny)
+        lastSnap = null
+        refresh()
+        skipLink = false
+        lastChangeAt = Long.MIN_VALUE / 2
+        showPart(overlay.part)
+    }
+
+    /** 지금 고친 화면 상태의 값을 다른 화면 상태에도 똑같이 */
+    private fun askCopy() {
+        val others = profileChips.map { it.second to it.third }.filter { it != (large to landscape) }
+        val picked = BooleanArray(others.size)
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+            .setTitle("${profileName(large, landscape)} 값을 다른 화면에도")
+            .setMultiChoiceItems(others.map { profileName(it.first, it.second) }.toTypedArray(), picked) { _, i, on -> picked[i] = on }
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton("복사") { _, _ -> copyTo(others.filterIndexed { i, _ -> picked[i] }) }
+            .show()
+    }
+
+    internal fun copyTo(targets: List<Pair<Boolean, Boolean>>) {
+        refresh()
+        targets.forEach { (l, la) ->
+            val old = Prefs.geometry(context, l, la)
+            Prefs.setGeometry(context, l, geometry.copy(xDp = old.xDp, raiseDp = old.raiseDp), la)
+            listOf(false, true).forEach { en ->
+                Prefs.setNubOffset(context, en, l, la,
+                    Prefs.nubOffsetX(context, en, large, landscape), Prefs.nubOffsetY(context, en, large, landscape))
+            }
+        }
     }
 
     private fun nubX() = Prefs.nubOffsetX(context, nubEnglish, large, landscape)
@@ -180,6 +320,9 @@ class ResizePane(
         val container = root.findViewById<ViewGroup>(R.id.pageControls)
         container.removeAllViews()
         steppers.clear()
+        if (large != nowLarge || landscape != nowLandscape) {
+            addNote("${profileName(large, landscape)} 값을 고치는 중이에요. 미리보기는 지금 화면 폭으로 보여요")
+        }
         when (part) {
             null -> addNote("미리보기에서 배경 틀, 글자 키, 숫자, 스페이스바 줄, 보조탭, 빨콩을 누르면 여기에 그 조절이 나와요")
             ResizeOverlayView.Part.FRAME -> buildFrame()
@@ -187,7 +330,8 @@ class ResizePane(
             ResizeOverlayView.Part.NUM -> buildNum()
             ResizeOverlayView.Part.SPACE -> addLinkedStepper(context.getString(R.string.resize_space_row), ResizeOverlayView.Target.SPACE_HEIGHT,
                 { geometry = geometry.spaceRowBy(it) }, { "${geometry.spaceRowPct}%" },
-                { geometry.spaceRowPct > KeyboardGeometry.SPACE_ROW_MIN }, { geometry.spaceRowPct < KeyboardGeometry.SPACE_ROW_MAX })
+                { geometry.spaceRowPct > KeyboardGeometry.SPACE_ROW_MIN }, { geometry.spaceRowPct < KeyboardGeometry.SPACE_ROW_MAX },
+                range = KeyboardGeometry.SPACE_ROW_MIN..KeyboardGeometry.SPACE_ROW_MAX, current = { geometry.spaceRowPct })
             ResizeOverlayView.Part.TAB -> buildTab()
             ResizeOverlayView.Part.NUB -> buildNub()
             ResizeOverlayView.Part.SPLIT -> buildSplit()
@@ -199,22 +343,29 @@ class ResizePane(
     private fun buildFrame() {
         addLinkedStepper("세로 크기", ResizeOverlayView.Target.KB_HEIGHT,
             { geometry = geometry.tallerBy(it) }, { "${geometry.heightPct}%" },
-            { geometry.heightPct > KeyboardGeometry.HEIGHT_MIN }, { geometry.heightPct < KeyboardGeometry.HEIGHT_MAX })
+            { geometry.heightPct > KeyboardGeometry.HEIGHT_MIN }, { geometry.heightPct < KeyboardGeometry.HEIGHT_MAX },
+            range = KeyboardGeometry.HEIGHT_MIN..KeyboardGeometry.HEIGHT_MAX, current = { geometry.heightPct })
         // 저장·적용은 되던 가로 길이를 다시 보여 준다 (줄이면 가운데 정렬)
         addStepper(R.string.resize_width, { geometry = geometry.widerBy(it) }, { "${geometry.widthPct}%" },
-            { geometry.widthPct > KeyboardGeometry.WIDTH_MIN }, { geometry.widthPct < KeyboardGeometry.WIDTH_MAX })
+            { geometry.widthPct > KeyboardGeometry.WIDTH_MIN }, { geometry.widthPct < KeyboardGeometry.WIDTH_MAX },
+            range = KeyboardGeometry.WIDTH_MIN..KeyboardGeometry.WIDTH_MAX, current = { geometry.widthPct })
+        addSplitSwitch(View.generateViewId(), R.string.resize_pad_link, padLink) { padLink = it }
         addLinkedStepper(context.getString(R.string.resize_pad_top), ResizeOverlayView.Target.PAD_TOP,
             { geometry = geometry.padTopBy(it) }, { "${geometry.padTopDp}dp" },
-            { geometry.padTopDp > KeyboardGeometry.PAD_MIN }, { geometry.padTopDp < KeyboardGeometry.PAD_MAX })
+            { geometry.padTopDp > KeyboardGeometry.PAD_MIN }, { geometry.padTopDp < KeyboardGeometry.PAD_MAX },
+            range = KeyboardGeometry.PAD_MIN..KeyboardGeometry.PAD_MAX, current = { geometry.padTopDp })
         addLinkedStepper(context.getString(R.string.resize_pad_bottom), ResizeOverlayView.Target.PAD_BOTTOM,
             { geometry = geometry.padBottomBy(it) }, { "${geometry.padBottomDp}dp" },
-            { geometry.padBottomDp > KeyboardGeometry.PAD_MIN }, { geometry.padBottomDp < KeyboardGeometry.PAD_MAX })
+            { geometry.padBottomDp > KeyboardGeometry.PAD_MIN }, { geometry.padBottomDp < KeyboardGeometry.PAD_MAX },
+            range = KeyboardGeometry.PAD_MIN..KeyboardGeometry.PAD_MAX, current = { geometry.padBottomDp })
         addLinkedStepper(context.getString(R.string.resize_pad_left), ResizeOverlayView.Target.PAD_LEFT,
             { geometry = geometry.padLeftBy(it) }, { "${geometry.padLeftDp}dp" },
-            { geometry.padLeftDp > KeyboardGeometry.PAD_MIN }, { geometry.padLeftDp < KeyboardGeometry.PAD_MAX })
+            { geometry.padLeftDp > KeyboardGeometry.PAD_MIN }, { geometry.padLeftDp < KeyboardGeometry.PAD_MAX },
+            range = KeyboardGeometry.PAD_MIN..KeyboardGeometry.PAD_MAX, current = { geometry.padLeftDp })
         addLinkedStepper(context.getString(R.string.resize_pad_right), ResizeOverlayView.Target.PAD_RIGHT,
             { geometry = geometry.padRightBy(it) }, { "${geometry.padRightDp}dp" },
-            { geometry.padRightDp > KeyboardGeometry.PAD_MIN }, { geometry.padRightDp < KeyboardGeometry.PAD_MAX })
+            { geometry.padRightDp > KeyboardGeometry.PAD_MIN }, { geometry.padRightDp < KeyboardGeometry.PAD_MAX },
+            range = KeyboardGeometry.PAD_MIN..KeyboardGeometry.PAD_MAX, current = { geometry.padRightDp })
         // 갈라진 자판은 갈라진 틈이 없으면 누를 곳이 없어서, 켜는 곳을 틀에 둔다
         if (large) {
             addSplitSwitch(R.id.switchSplit, R.string.split_switch, Prefs.splitOnLargeScreen(context)) { Prefs.setSplitOnLargeScreen(context, it) }
@@ -225,12 +376,15 @@ class ResizePane(
 
     private fun buildKeys() {
         addStepper(R.string.resize_key_gap, { geometry = geometry.keyGapBy(it) }, { "${geometry.keyGapDp}dp" },
-            { geometry.keyGapDp > KeyboardGeometry.KEY_GAP_MIN }, { geometry.keyGapDp < KeyboardGeometry.KEY_GAP_MAX })
+            { geometry.keyGapDp > KeyboardGeometry.KEY_GAP_MIN }, { geometry.keyGapDp < KeyboardGeometry.KEY_GAP_MAX },
+            range = KeyboardGeometry.KEY_GAP_MIN..KeyboardGeometry.KEY_GAP_MAX, current = { geometry.keyGapDp })
         addStepper(R.string.resize_row_gap, { geometry = geometry.rowGapBy(it) }, { "${geometry.rowGapDp}dp" },
-            { geometry.rowGapDp > KeyboardGeometry.ROW_GAP_MIN }, { geometry.rowGapDp < KeyboardGeometry.ROW_GAP_MAX })
+            { geometry.rowGapDp > KeyboardGeometry.ROW_GAP_MIN }, { geometry.rowGapDp < KeyboardGeometry.ROW_GAP_MAX },
+            range = KeyboardGeometry.ROW_GAP_MIN..KeyboardGeometry.ROW_GAP_MAX, current = { geometry.rowGapDp })
         // 숨긴 부위는 미리보기에서 누를 수 없으니, 켜고 끄는 곳을 여기에도 둔다
         addCompactSwitchRow()
         addNubSwitch()
+        addSplitSwitch(View.generateViewId(), R.string.resize_gap_link, gapLink) { gapLink = it }
     }
 
     private fun buildNum() {
@@ -241,9 +395,11 @@ class ResizePane(
     private fun addNumSteppers() {
         addLinkedStepper(context.getString(R.string.resize_num_height), ResizeOverlayView.Target.NUM_WIDTH,
             { geometry = geometry.numHeightBy(it) }, { "${geometry.numHeightPct}%" },
-            { geometry.numHeightPct > KeyboardGeometry.NUM_HEIGHT_MIN }, { geometry.numHeightPct < KeyboardGeometry.NUM_HEIGHT_MAX })
+            { geometry.numHeightPct > KeyboardGeometry.NUM_HEIGHT_MIN }, { geometry.numHeightPct < KeyboardGeometry.NUM_HEIGHT_MAX },
+            range = KeyboardGeometry.NUM_HEIGHT_MIN..KeyboardGeometry.NUM_HEIGHT_MAX, current = { geometry.numHeightPct })
         addStepper(R.string.resize_num_row_gap, { geometry = geometry.numRowGapBy(it) }, { "${geometry.numRowGapDp}dp" },
-            { geometry.numRowGapDp > KeyboardGeometry.NUM_ROW_GAP_MIN }, { geometry.numRowGapDp < KeyboardGeometry.NUM_ROW_GAP_MAX })
+            { geometry.numRowGapDp > KeyboardGeometry.NUM_ROW_GAP_MIN }, { geometry.numRowGapDp < KeyboardGeometry.NUM_ROW_GAP_MAX },
+            range = KeyboardGeometry.NUM_ROW_GAP_MIN..KeyboardGeometry.NUM_ROW_GAP_MAX, current = { geometry.numRowGapDp })
     }
 
     private fun buildTab() {
@@ -254,7 +410,8 @@ class ResizePane(
         if (!numSplit) addNumSteppers()
         addLinkedStepper("보조탭 세로 높이", ResizeOverlayView.Target.TAB_HEIGHT,
             { geometry = geometry.fnTabHeightBy(it) }, { "${geometry.fnTabHeightPct}%" },
-            { geometry.fnTabHeightPct > KeyboardGeometry.FN_TAB_HEIGHT_MIN }, { geometry.fnTabHeightPct < KeyboardGeometry.FN_TAB_HEIGHT_MAX })
+            { geometry.fnTabHeightPct > KeyboardGeometry.FN_TAB_HEIGHT_MIN }, { geometry.fnTabHeightPct < KeyboardGeometry.FN_TAB_HEIGHT_MAX },
+            range = KeyboardGeometry.FN_TAB_HEIGHT_MIN..KeyboardGeometry.FN_TAB_HEIGHT_MAX, current = { geometry.fnTabHeightPct })
         addLinkedStepper("보조탭 가로 너비", ResizeOverlayView.Target.TAB_WIDTH,
             {
                 val maxW = if (!numSplit) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX
@@ -262,18 +419,22 @@ class ResizePane(
             },
             { "${geometry.fnTabWidthPct}%" },
             { geometry.fnTabWidthPct > KeyboardGeometry.FN_TAB_WIDTH_MIN },
-            { geometry.fnTabWidthPct < (if (!numSplit) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX) })
+            { geometry.fnTabWidthPct < (if (!numSplit) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX) },
+            range = KeyboardGeometry.FN_TAB_WIDTH_MIN..(if (!numSplit) 100 else KeyboardGeometry.FN_TAB_WIDTH_MAX), current = { geometry.fnTabWidthPct })
         // 쓰이지만 조절 화면이 없던 보조탭 바탕 폭 (탭 여백)
         addStepper(R.string.resize_tab_pad, { geometry = geometry.copy(fnTabPadDp = geometry.fnTabPadDp + it).clamped() }, { "${geometry.fnTabPadDp}dp" },
-            { geometry.fnTabPadDp > KeyboardGeometry.FN_TAB_PAD_MIN }, { geometry.fnTabPadDp < KeyboardGeometry.FN_TAB_PAD_MAX })
+            { geometry.fnTabPadDp > KeyboardGeometry.FN_TAB_PAD_MIN }, { geometry.fnTabPadDp < KeyboardGeometry.FN_TAB_PAD_MAX },
+            range = KeyboardGeometry.FN_TAB_PAD_MIN..KeyboardGeometry.FN_TAB_PAD_MAX, current = { geometry.fnTabPadDp })
         if (numSplit) {
             addLinkedStepper("보조탭 좌우 위치", ResizeOverlayView.Target.TAB_MOVE,
                 { geometry = geometry.copy(fnTabXdp = geometry.fnTabXdp + it).clamped() }, { "${geometry.fnTabXdp}dp" },
-                { geometry.fnTabXdp > KeyboardGeometry.FN_TAB_X_MIN }, { geometry.fnTabXdp < KeyboardGeometry.FN_TAB_X_MAX })
+                { geometry.fnTabXdp > KeyboardGeometry.FN_TAB_X_MIN }, { geometry.fnTabXdp < KeyboardGeometry.FN_TAB_X_MAX },
+                range = KeyboardGeometry.FN_TAB_X_MIN..KeyboardGeometry.FN_TAB_X_MAX, current = { geometry.fnTabXdp })
         }
         addLinkedStepper("보조탭 상하 위치", ResizeOverlayView.Target.TAB_MOVE,
             { geometry = geometry.copy(fnTabYdp = geometry.fnTabYdp + it).clamped() }, { "${geometry.fnTabYdp}dp" },
-            { geometry.fnTabYdp > KeyboardGeometry.FN_TAB_Y_MIN }, { geometry.fnTabYdp < KeyboardGeometry.FN_TAB_Y_MAX })
+            { geometry.fnTabYdp > KeyboardGeometry.FN_TAB_Y_MIN }, { geometry.fnTabYdp < KeyboardGeometry.FN_TAB_Y_MAX },
+            range = KeyboardGeometry.FN_TAB_Y_MIN..KeyboardGeometry.FN_TAB_Y_MAX, current = { geometry.fnTabYdp })
     }
 
     private fun addNubSwitch() {
@@ -285,22 +446,30 @@ class ResizePane(
         if (!Prefs.trackNubEnabled(context)) return
         val max = Prefs.NUB_OFFSET_MAX
         addLinkedStepper(context.getString(R.string.nub_pos_x), ResizeOverlayView.Target.NUB_MOVE,
-            { setNub(nubX() + it, nubY()) }, { "${nubX()}dp" }, { nubX() > -max }, { nubX() < max })
+            { setNub(nubX() + it, nubY()) }, { "${nubX()}dp" }, { nubX() > -max }, { nubX() < max }, range = -max..max, current = { nubX() })
         addLinkedStepper(context.getString(R.string.nub_pos_y), ResizeOverlayView.Target.NUB_MOVE,
-            { setNub(nubX(), nubY() + it) }, { "${nubY()}dp" }, { nubY() > -max }, { nubY() < max })
+            { setNub(nubX(), nubY() + it) }, { "${nubY()}dp" }, { nubY() > -max }, { nubY() < max }, range = -max..max, current = { nubY() })
         addNote("빨콩 위치는 한/영 따로 저장돼요. 위쪽 한/EN 칩으로 바꿔요")
     }
 
     private fun setNub(x: Int, y: Int) {
         Prefs.setNubOffset(context, nubEnglish, large, landscape, x, y)
-        keyboard.reloadNubOffset()
+        showNubInPreview()
+    }
+
+    /** 미리보기 빨콩: 지금 화면이 아니라 고르고 있는 화면 상태의 값으로 */
+    private fun showNubInPreview() {
+        keyboard.nubOffsetXDp = nubX()
+        keyboard.nubOffsetYDp = nubY()
+        keyboard.invalidate()
     }
 
     private fun addGapStepper() {
         addLinkedStepper(context.getString(R.string.resize_gap), ResizeOverlayView.Target.KB_GAP,
             { geometry = geometry.gapWiderBy(it) },
             { if (!large && geometry.gapPct == 0) context.getString(R.string.resize_gap_off) else "${geometry.gapPct}%" },
-            { geometry.gapPct > KeyboardGeometry.GAP_MIN }, { geometry.gapPct < KeyboardGeometry.GAP_MAX })
+            { geometry.gapPct > KeyboardGeometry.GAP_MIN }, { geometry.gapPct < KeyboardGeometry.GAP_MAX },
+            range = KeyboardGeometry.GAP_MIN..KeyboardGeometry.GAP_MAX, current = { geometry.gapPct })
     }
 
     private fun buildSplit() {
@@ -313,16 +482,20 @@ class ResizePane(
     private fun buildHit() {
         addLinkedStepper(context.getString(R.string.resize_hit0), ResizeOverlayView.Target.HIT_LINE,
             { geometry = geometry.hit0By(it) }, { signedDp(geometry.hit0Dp) },
-            { geometry.hit0Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit0Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1)
+            { geometry.hit0Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit0Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1,
+            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit0Dp })
         addLinkedStepper(context.getString(R.string.resize_hit1), ResizeOverlayView.Target.HIT_LINE,
             { geometry = geometry.hit1By(it) }, { signedDp(geometry.hit1Dp) },
-            { geometry.hit1Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit1Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1)
+            { geometry.hit1Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit1Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1,
+            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit1Dp })
         addLinkedStepper(context.getString(R.string.resize_hit2), ResizeOverlayView.Target.HIT_LINE,
             { geometry = geometry.hit2By(it) }, { signedDp(geometry.hit2Dp) },
-            { geometry.hit2Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit2Dp < KeyboardGeometry.HIT_MAX }, hitLine = 2)
+            { geometry.hit2Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit2Dp < KeyboardGeometry.HIT_MAX }, hitLine = 2,
+            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit2Dp })
         addLinkedStepper(context.getString(R.string.resize_hit3), ResizeOverlayView.Target.HIT_LINE,
             { geometry = geometry.hit3By(it) }, { signedDp(geometry.hit3Dp) },
-            { geometry.hit3Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit3Dp < KeyboardGeometry.HIT_MAX }, hitLine = 3)
+            { geometry.hit3Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit3Dp < KeyboardGeometry.HIT_MAX }, hitLine = 3,
+            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit3Dp })
     }
 
     private fun addNote(text: String) {
@@ -340,8 +513,10 @@ class ResizePane(
         text: () -> String,
         canMinus: () -> Boolean,
         canPlus: () -> Boolean,
+        range: IntRange? = null,
+        current: (() -> Int)? = null,
     ) {
-        addLinkedStepper(context.getString(labelRes), ResizeOverlayView.Target.NONE, change, text, canMinus, canPlus)
+        addLinkedStepper(context.getString(labelRes), ResizeOverlayView.Target.NONE, change, text, canMinus, canPlus, range = range, current = current)
     }
 
     private fun addLinkedStepper(
@@ -352,9 +527,29 @@ class ResizePane(
         canMinus: () -> Boolean,
         canPlus: () -> Boolean,
         hitLine: Int = -1,
+        range: IntRange? = null,
+        current: (() -> Int)? = null,
     ) {
         val container = root.findViewById<ViewGroup>(R.id.pageControls)
-        val row = layoutInflater.inflate(R.layout.row_stepper, container, false)
+        // 한 칸 = 숫자 줄 + (있으면) 슬라이더. 슬라이더로 크게, −/+로 1씩
+        val row = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        row.addView(layoutInflater.inflate(R.layout.row_stepper, row, false))
+        val slider = if (range != null && current != null && range.first < range.last) Slider(context).apply {
+            valueFrom = range.first.toFloat()
+            valueTo = range.last.toFloat()
+            stepSize = 1f
+            value = current().coerceIn(range).toFloat()
+            addOnChangeListener { _, v, fromUser ->
+                if (!fromUser) return@addOnChangeListener
+                if (target != ResizeOverlayView.Target.NONE) {
+                    this@ResizePane.overlay.selectedTarget = target
+                    if (hitLine > 0) this@ResizePane.overlay.selectedHitLine = hitLine
+                }
+                val d = v.toInt() - current()
+                if (d != 0) { change(d); refresh() }
+            }
+            row.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        } else null
         row.findViewById<TextView>(R.id.stepLabel).text = labelText
         val minus = row.findViewById<View>(R.id.stepMinus)
         val plus = row.findViewById<View>(R.id.stepPlus)
@@ -380,7 +575,7 @@ class ResizePane(
             }
             change(1)
         }
-        steppers += Stepper(row, target, hitLine, row.findViewById(R.id.stepValue), minus, plus, text, canMinus, canPlus)
+        steppers += Stepper(row, target, hitLine, row.findViewById(R.id.stepValue), slider, current, minus, plus, text, canMinus, canPlus)
     }
 
     private fun addCompactSwitchRow() {
@@ -469,11 +664,49 @@ class ResizePane(
         }
     }
 
+    /** 묶음이 켜져 있으면 하나만 바뀐 여백·간격을 같은 만큼 함께 바꾼다 */
+    private fun linked(old: KeyboardGeometry, g: KeyboardGeometry): KeyboardGeometry {
+        var r = g
+        if (padLink) {
+            val d = listOf(g.padLeftDp - old.padLeftDp, g.padTopDp - old.padTopDp, g.padRightDp - old.padRightDp, g.padBottomDp - old.padBottomDp)
+                .filter { it != 0 }
+            if (d.size == 1) r = r.copy(
+                padLeftDp = old.padLeftDp + d[0], padTopDp = old.padTopDp + d[0],
+                padRightDp = old.padRightDp + d[0], padBottomDp = old.padBottomDp + d[0],
+            ).clamped()
+        }
+        if (gapLink) {
+            val dk = g.keyGapDp - old.keyGapDp
+            val dr = g.rowGapDp - old.rowGapDp
+            if (dk != 0 && dr == 0) r = r.copy(rowGapDp = old.rowGapDp + dk).clamped()
+            else if (dr != 0 && dk == 0) r = r.copy(keyGapDp = old.keyGapDp + dr).clamped()
+        }
+        return r
+    }
+
+    /** 값이 바뀌었으면 바뀌기 전 상태를 되돌리기에 넣는다 (0.7초 안에 이어진 변경은 하나로) */
+    private fun rememberForUndo() {
+        val now = Snap(geometry, nubEnglish, nubX(), nubY())
+        val prev = lastSnap
+        if (prev != null && prev != now && prev.english == now.english) {
+            val t = SystemClock.uptimeMillis()
+            if (t - lastChangeAt > UNDO_MERGE_MS) {
+                undo.addLast(prev)
+                if (undo.size > UNDO_MAX) undo.removeFirst()
+            }
+            lastChangeAt = t
+        }
+        lastSnap = now
+        root.findViewById<View>(R.id.undoChip).isEnabled = undo.isNotEmpty()
+    }
+
     fun refresh() {
         if (geometry != savedGeometry) {
+            if (!skipLink) geometry = linked(savedGeometry, geometry)
             Prefs.setGeometry(context, large, geometry, landscape)
             savedGeometry = geometry
         }
+        rememberForUndo()
         splitActive = if (large) Prefs.splitOnLargeScreen(context) else landscape
         KeyboardHost.apply(host, containerWidthPx, geometry, density)
         keyboard.applyAppearancePrefs(context)
@@ -494,11 +727,17 @@ class ResizePane(
         fnTab.theme = keyboard.theme
         fnTab.alphaPercent = Prefs.fnTabAlphaPercent(context)
         KeyboardHost.applyFnTab(host, fnTab, keyboard, tabOn, true, geometry.fnTabXdp, geometry.fnTabYdp, containerWidthPx)
+        showNubInPreview()
         overlay.requestLayout()
         overlay.bringToFront()
         overlay.invalidate()
         steppers.forEach { st ->
             st.value.text = st.text()
+            val cur = st.current
+            if (st.slider != null && cur != null) {
+                val v = cur().toFloat().coerceIn(st.slider.valueFrom, st.slider.valueTo)
+                if (st.slider.value != v) st.slider.value = v
+            }
             st.minus.isEnabled = st.canMinus()
             st.plus.isEnabled = st.canPlus()
             val selected = st.target != ResizeOverlayView.Target.NONE &&
@@ -515,6 +754,11 @@ class ResizePane(
                 st.row.background = null
             }
         }
+    }
+
+    private companion object {
+        const val UNDO_MERGE_MS = 700L
+        const val UNDO_MAX = 50
     }
 
     fun destroy() {

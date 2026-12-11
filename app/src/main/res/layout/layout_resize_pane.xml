@@ -43,6 +43,76 @@
 
     </LinearLayout>
 
+    <!-- 화면 상태 4가지(지금 화면이 아닌 것도 고칠 수 있음) + 되돌리기·기본값·다른 화면에도 -->
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.chip.Chip
+                android:id="@+id/profileFoldPortrait"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="true" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/profileFoldLandscape"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="true" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/profileOpenPortrait"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="true" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/profileOpenLandscape"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="true" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/undoChip"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="false"
+                android:enabled="false"
+                android:text="@string/resize_undo" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/resetChip"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="false"
+                android:text="@string/resize_reset" />
+            <com.google.android.material.chip.Chip
+                android:id="@+id/copyChip"
+                style="@style/Widget.Mbt.Chip"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="6dp"
+                android:checkable="false"
+                android:text="@string/resize_copy" />
+        </LinearLayout>
+    </HorizontalScrollView>
+
     <!-- 선택한 항목의 조절 컨트롤 카드 -->
     <ScrollView
         android:layout_width="match_parent"

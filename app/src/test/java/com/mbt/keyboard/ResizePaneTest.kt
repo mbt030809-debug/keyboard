@@ -230,4 +230,51 @@ class ResizePaneTest {
             }
         }
     }
+
+    private fun rowOf(a: SettingsActivity, label: String) = (0 until controls(a).childCount).map { controls(a).getChildAt(it) }
+        .first { it.findViewById<android.widget.TextView?>(R.id.stepLabel)?.text == label }
+
+    @Test fun undoAndResetBringBackEarlierValues() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.KEYS)
+                step(a, 0, plus = true)
+                assertEquals(KeyboardGeometry.KEY_GAP_DEFAULT + 1, Prefs.geometry(a, large = false).keyGapDp)
+                assertTrue(a.findViewById<View>(R.id.undoChip).isEnabled)
+                a.findViewById<View>(R.id.undoChip).performClick()
+                assertEquals(KeyboardGeometry.KEY_GAP_DEFAULT, Prefs.geometry(a, large = false).keyGapDp)
+                step(a, 1, plus = true); step(a, 1, plus = true)
+                a.findViewById<View>(R.id.resetChip).performClick()                 // 고른 부위만 기본값
+                assertEquals(KeyboardGeometry.ROW_GAP_DEFAULT, Prefs.geometry(a, large = false).rowGapDp)
+            }
+        }
+    }
+
+    @Test fun padLinkMovesAllFourSides() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.FRAME)
+                val sw = (0 until controls(a).childCount).map { controls(a).getChildAt(it) }
+                    .filterIsInstance<com.google.android.material.materialswitch.MaterialSwitch>()
+                    .first { it.text == a.getString(R.string.resize_pad_link) }
+                sw.isChecked = true
+                press(rowOf(a, a.getString(R.string.resize_pad_top)).findViewById(R.id.stepPlus))
+                val g = Prefs.geometry(a, large = false)
+                val p = KeyboardGeometry.PAD_DEFAULT + 1
+                assertEquals(listOf(p, p, p, p), listOf(g.padLeftDp, g.padTopDp, g.padRightDp, g.padBottomDp))
+            }
+        }
+    }
+
+    @Test fun profileChipEditsAnotherScreenOnly() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                a.findViewById<View>(R.id.profileFoldLandscape).performClick()
+                goTo(a, ResizeOverlayView.Part.FRAME)
+                press(rowOf(a, "세로 크기").findViewById(R.id.stepPlus))
+                assertEquals(KeyboardGeometry.HEIGHT_DEFAULT + 1, Prefs.geometry(a, large = false, landscape = true).heightPct)
+                assertEquals(KeyboardGeometry.HEIGHT_DEFAULT, Prefs.geometry(a, large = false).heightPct)
+            }
+        }
+    }
 }
