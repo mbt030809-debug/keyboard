@@ -23,6 +23,9 @@ import android.view.WindowManager
 internal object WindowBlur {
     private const val TAG = "MbtWindowBlur"
 
+    /** 마지막으로 적용한 블러 상태 (같으면 다시 적용하지 않는다) */
+    private var lastState: List<Any?>? = null
+
     private val semBlurInfoClass: Class<*>? by lazy {
         runCatching { Class.forName("android.view.SemBlurInfo") }.getOrNull()
     }
@@ -117,18 +120,32 @@ internal object WindowBlur {
         density: Float,
         plateRadiusPx: Float,
         topInsetPx: Int,
+        force: Boolean = false,
     ) {
-        val lp = win.attributes
-        lp.format = PixelFormat.TRANSLUCENT
-        win.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            lp.blurBehindRadius = 0
-        }
-        win.attributes = lp
-
         val clampedStrength = strength.coerceIn(0f, 1f)
         val semRadius = if (active) (150f * clampedStrength).toInt().coerceIn(32, 220) else 0
         val aospRadius = if (active) (24f * clampedStrength * density).toInt().coerceIn(8, 150) else 0
+
+        // 입력칸을 열 때마다 여러 번 불린다: 지난번과 같으면 창 속성을 다시 걸지 않는다 (창 재배치·깜빡임 방지)
+        val state = listOf(
+            System.identityHashCode(win), plateView?.let(System::identityHashCode), tabView?.let(System::identityHashCode),
+            semRadius, aospRadius, plateRadiusPx, topInsetPx, tabView?.visibility, tabView?.height,
+        )
+        if (!force && state == lastState) return
+        lastState = state
+
+        val lp = win.attributes
+        val blurBehindSet = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lp.blurBehindRadius != 0
+        if (lp.format != PixelFormat.TRANSLUCENT || blurBehindSet ||
+            lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND != 0
+        ) {
+            lp.format = PixelFormat.TRANSLUCENT
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                lp.blurBehindRadius = 0
+            }
+            win.attributes = lp
+        }
 
         val semApplied = plateView != null && applySamsungViewBlur(
             target = plateView,

@@ -208,7 +208,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     }
 
     /** 설정 화면에서 바꾼 입력 타이밍(멈춤 기준, 꾹 누르기 시간)을 반영 */
-    private fun loadTimings() {
+    private fun loadTimings(refresh: Boolean = true) {
         doubleTap.windowMs = Prefs.doubleTapMs(this)
         view.longPressMs = Prefs.longPressMs(this)
         view.repeatIntervalMs = Timing.repeatIntervalMs(Prefs.repeatCps(this))
@@ -226,6 +226,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         view.bgGlassStrength = Prefs.bgGlassStrengthPercent(this) / 100f
         view.keyRadiusDp = Prefs.keyRadiusDp(this).toFloat()
         view.bgRadiusDp = Prefs.bgRadiusDp(this).toFloat()
+        if (!refresh) return
         refreshFnTab()
         applyWindowBlur()
     }
@@ -235,7 +236,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      * 삼성 One UI(`SemBlurInfo`) 또는 Android 12+(`setBackgroundBlurRadius`)로 키보드 판 뒤 화면에
      * 실시간 가우시안 블러를 적용한다.
      */
-    internal fun applyWindowBlur() {
+    internal fun applyWindowBlur(force: Boolean = false) {
         val win = window?.window ?: return
         val blurActive = ::view.isInitialized &&
             view.bgGlassOn &&
@@ -253,13 +254,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             density = density,
             plateRadiusPx = plateRadiusPx,
             topInsetPx = topInsetPx,
+            force = force,
         )
     }
 
     override fun onWindowShown() {
         super.onWindowShown()
-        applyWindowBlur()
-        if (::root.isInitialized) root.post { applyWindowBlur() }
+        applyWindowBlur(force = true)      // 창이 새로 보일 때는 같은 값이어도 다시 건다
+        if (::root.isInitialized) root.post { applyWindowBlur(force = true) }
     }
 
     /**
@@ -426,8 +428,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         hideEmojiPanel()
         recordClipboard(info.inputType)      // 키보드가 꺼져 있는 동안 복사한 내용도 놓치지 않고 기록
         updateSplit(resources.configuration)   // 설정에서 나눠쓰기를 바꿨을 수 있다
+        loadTimings(refresh = false)            // 탭·블러는 바로 아래 applyGeometry에서 한 번만 다시 맞춘다
         applyGeometry(resources.configuration)  // 설정에서 크기·위치를 바꿨을 수 있다
-        loadTimings()
         shift.reset(); syncShift()
         haptics.refresh()   // 설정 화면에서 바꾼 진동 설정 반영
         // 비밀번호·이메일·URL 입력칸은 그 칸에서만 영문 자판으로 (직접 고른 언어는 바꾸지 않는다).
