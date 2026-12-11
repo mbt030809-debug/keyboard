@@ -6,4 +6,5 @@
     <item name="switchFnTab" type="id" />
     <item name="switchSplit" type="id" />
     <item name="switchSplitDup" type="id" />
+    <item name="hitAutoButton" type="id" />
 </resources>

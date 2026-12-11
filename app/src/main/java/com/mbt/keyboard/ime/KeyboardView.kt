@@ -419,6 +419,8 @@ class KeyboardView(context: Context) : View(context) {
 
     /** 터치가 어느 줄인지 가를 때 쓰는 줄 윗경계. 줄별 인식 영역 이동이 반영된다 (눈에 보이는 위치는 [rowTops]) */
     private var hitTops = FloatArray(0)
+    /** 본판 첫 줄의 인식 경계 번호 (0=숫자 줄, 1=첫 글자 줄). -1이면 경계를 옮길 수 없는 자판 */
+    private var hitShiftFirst = -1
 
     /** 설정 화면 미리보기에서 인식 영역 경계를 점선으로 보여준다 */
     var showHitZones: Boolean = false
@@ -770,10 +772,12 @@ class KeyboardView(context: Context) : View(context) {
         cells = out
         rowCells = rows
         hitTops = FloatArray(rowTops.size) { rowTops[it] }
+        hitShiftFirst = -1
         if (isNumberRow(0) || layout.moaki || layout.sideKeys.isNotEmpty() || hasTopNumberRow) {
             // 줄 k(0=숫자 줄(모아키는 쌍자음 줄), 1~3=글자 줄)의 아래 경계 = 다음 줄의 윗경계를 hitShiftDp[k]만큼 아래로.
             // 숫자 왼쪽/상단탭 자판은 본판에 숫자 줄이 없어 첫 글자 줄이 1번이다
             val first = if ((layout.sideKeys.isNotEmpty() || hasTopNumberRow) && !layout.moaki) 1 else 0
+            hitShiftFirst = first
             for (r in 1..minOf(4, rowTops.size - 1)) {
                 val shift = frame.hitShiftDp.getOrElse(r - 1 + first) { 0 } * density
                 hitTops[r] = (rowTops[r] + shift).coerceAtLeast(hitTops[r - 1] + 1f)
@@ -1958,6 +1962,18 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         paint.textSize = 14 * density * theme.textScale
         val shown = TextUtils.ellipsize(text, TextPaint(paint), r.width() - 20 * density, TextUtils.TruncateAt.END)
         drawCentered(canvas, shown.toString(), r)
+    }
+
+    /**
+     * 터치 자동 보정용: 아래 인식 경계를 옮길 수 있는 줄마다 (경계 번호 0~3, 그 줄 글자 키의 라벨과 영역).
+     * 경계 번호는 [KeyboardFrame.hitShiftDp]의 순서와 같다
+     */
+    internal fun hitRowsForCalibration(): List<Pair<Int, List<Pair<String, RectF>>>> {
+        if (hitShiftFirst < 0) return emptyList()
+        return (1..minOf(4, rowTops.size - 1)).mapNotNull { r ->
+            val keys = rowCells.getOrNull(r - 1)?.filter { it.key.type == KeyType.CHAR && !it.duplicate }?.map { it.key.label to RectF(it.inner) }
+            if (keys.isNullOrEmpty()) null else (r - 1 + hitShiftFirst) to keys
+        }
     }
 
     /** 키 위치 확인용 (테스트) */

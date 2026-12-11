@@ -293,6 +293,7 @@ class ResizePane(
 
     /** 고른 부위의 조절만 카드에 보여 준다. null이면 안내 한 줄 */
     private fun showPart(part: ResizeOverlayView.Part?) {
+        overlay.cancelCalibration()
         if (overlay.part != part) overlay.part = part
         keyboard.showHitZones = part == ResizeOverlayView.Part.HIT
         root.findViewById<Chip>(R.id.hitChip).isChecked = part == ResizeOverlayView.Part.HIT
@@ -478,6 +479,14 @@ class ResizePane(
     }
 
     private fun buildHit() {
+        val auto = com.google.android.material.button.MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
+            id = R.id.hitAutoButton
+            setText(R.string.resize_hit_auto)
+            setOnClickListener { startHitCalibration() }
+        }
+        root.findViewById<ViewGroup>(R.id.pageControls).addView(
+            auto, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
         addLinkedStepper(context.getString(R.string.resize_hit0), ResizeOverlayView.Target.HIT_LINE,
             { geometry = geometry.hit0By(it) }, { signedDp(geometry.hit0Dp) },
             { geometry.hit0Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit0Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1,
@@ -494,6 +503,22 @@ class ResizePane(
             { geometry = geometry.hit3By(it) }, { signedDp(geometry.hit3Dp) },
             { geometry.hit3Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit3Dp < KeyboardGeometry.HIT_MAX }, hitLine = 3,
             range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit3Dp })
+    }
+
+    /** 미리보기에서 표시한 키를 차례로 눌러 줄마다 인식 경계를 맞춘다 (되돌리기로 취소 가능) */
+    private fun startHitCalibration() {
+        val hint = root.findViewById<TextView>(R.id.resizeHint)
+        val started = overlay.startCalibration(
+            onStep = { label, done, total -> hint.text = "표시된 '$label' 키를 평소처럼 눌러요 (${done + 1}/$total)" },
+            onDone = { r ->
+                geometry = geometry.copy(
+                    hit1Dp = r[1] ?: geometry.hit1Dp, hit2Dp = r[2] ?: geometry.hit2Dp, hit3Dp = r[3] ?: geometry.hit3Dp,
+                ).clamped()
+                showPart(ResizeOverlayView.Part.HIT)
+                hint.text = "잰 값으로 맞췄어요. 되돌리기로 돌릴 수 있어요"
+            },
+        )
+        if (!started) hint.text = "이 자판은 자동으로 맞출 줄이 없어요"
     }
 
     private fun addNote(text: String) {

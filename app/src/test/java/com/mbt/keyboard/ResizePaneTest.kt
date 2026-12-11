@@ -280,4 +280,37 @@ class ResizePaneTest {
             }
         }
     }
+
+    @Test fun touchCalibrationAveragesEachRowAndKeepsTheRange() {
+        assertEquals(mapOf(1 to 4, 2 to -2), TouchCalibration.shifts(mapOf(1 to listOf(4f, 6f), 2 to listOf(-2f, -3f), 3 to emptyList())))
+        assertEquals(KeyboardGeometry.HIT_MAX, TouchCalibration.shifts(mapOf(1 to listOf(99f)))[1])
+        assertEquals(KeyboardGeometry.HIT_MIN, TouchCalibration.shifts(mapOf(1 to listOf(-99f)))[1])
+    }
+
+    @Test fun autoHitCalibrationSetsRowsFromWhereYouTap() {
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.HIT)
+                val kb = previewKeyboard(a)
+                kb.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                kb.layout(0, 0, 1000, kb.measuredHeight)
+                previewHost(a).layout(0, 50, 1000, 50 + kb.measuredHeight)
+                val ov = overlay(a)
+                ov.layout(0, 0, 1000, 60 + kb.measuredHeight)
+                a.findViewById<View>(R.id.hitAutoButton).performClick()
+                assertTrue(ov.calibrating)
+                val below = 5 * a.resources.displayMetrics.density                 // 키 가운데보다 5dp 아래를 누름
+                var taps = 0
+                while (ov.calibrating && taps < 20) {
+                    val r = ov.calibrationTarget()!!
+                    drag(ov, r.centerX(), r.centerY() + below, r.centerX(), r.centerY() + below)
+                    taps++
+                }
+                assertFalse(ov.calibrating)
+                val g = Prefs.geometry(a, large = false)
+                assertTrue(listOf(g.hit1Dp, g.hit2Dp, g.hit3Dp).count { it == 4 } >= 2)   // 5dp × 0.8
+                assertTrue(a.findViewById<View>(R.id.undoChip).isEnabled)
+            }
+        }
+    }
 }

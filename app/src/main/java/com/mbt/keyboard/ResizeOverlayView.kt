@@ -119,6 +119,59 @@ class ResizeOverlayView(
     private var glowStart = -1L
 
     /** 누를 수 있는 부위를 잠깐 빛나게 한다 (열 때, 빈 곳을 누를 때) */
+    /** 터치 자동 보정: 줄마다 키 둘을 차례로 누르게 하고, 키 가운데에서 얼마나 아래를 눌렀는지 잰다 */
+    private var calTargets: List<Triple<Int, String, RectF>> = emptyList()   // (경계 번호, 키 라벨, 키 영역: 키보드 좌표)
+    private var calIndex = 0
+    private val calSamples = HashMap<Int, MutableList<Float>>()
+    private var calStep: ((String, Int, Int) -> Unit)? = null
+    private var calDone: ((Map<Int, Int>) -> Unit)? = null
+    val calibrating: Boolean get() = calTargets.isNotEmpty()
+
+    /** @return 맞출 줄이 없으면 false. [onStep]은 (누를 키, 지금까지 누른 수, 전체 수) */
+    fun startCalibration(onStep: (String, Int, Int) -> Unit, onDone: (Map<Int, Int>) -> Unit): Boolean {
+        val rows = keyboard.hitRowsForCalibration().filter { it.first in 1..3 }
+        calTargets = rows.flatMap { (i, keys) ->
+            listOf(keys[keys.size / 4], keys[keys.size - 1 - keys.size / 4]).distinct().map { Triple(i, it.first, it.second) }
+        }
+        if (calTargets.isEmpty()) return false
+        calIndex = 0
+        calSamples.clear()
+        calStep = onStep
+        calDone = onDone
+        onStep(calTargets[0].second, 0, calTargets.size)
+        invalidate()
+        return true
+    }
+
+    fun cancelCalibration() {
+        if (!calibrating) return
+        calTargets = emptyList()
+        invalidate()
+    }
+
+    /** 지금 눌러야 할 키 영역 (이 뷰 좌표) */
+    internal fun calibrationTarget(): RectF? = calTargets.getOrNull(calIndex)?.third?.let {
+        RectF(it).apply { offset((host.left + keyboard.left).toFloat(), (host.top + keyboard.top).toFloat()) }
+    }
+
+    private fun calibrationTap(x: Float, y: Float) {
+        val r = calibrationTarget() ?: return
+        // 다른 키를 잘못 누른 것은 세지 않는다 (가로는 키 반 칸, 세로는 키 한 칸까지)
+        if (x < r.left - r.width() / 2 || x > r.right + r.width() / 2 || abs(y - r.centerY()) > r.height()) return
+        calSamples.getOrPut(calTargets[calIndex].first) { ArrayList() } += (y - r.centerY()) / d
+        calIndex++
+        if (calIndex < calTargets.size) {
+            calStep?.invoke(calTargets[calIndex].second, calIndex, calTargets.size)
+            invalidate()
+            return
+        }
+        val done = calDone
+        val result = TouchCalibration.shifts(calSamples)
+        calTargets = emptyList()
+        invalidate()
+        done?.invoke(result)
+    }
+
     fun glow() {
         glowStart = SystemClock.uptimeMillis()
         invalidate()
@@ -230,6 +283,7 @@ class ResizeOverlayView(
         val hr = hostRect()
         if (hr.width() <= 0f || hr.height() <= 0f) return
         drawGlow(canvas)
+        calibrationTarget()?.let { canvas.drawRoundRect(it, 6 * d, 6 * d, hiGlowPaint); canvas.drawRoundRect(it, 6 * d, 6 * d, hiDashPaint) }
         val p = part ?: return
         val g = getGeometry()
         val rects = partRects()
@@ -349,6 +403,10 @@ class ResizeOverlayView(
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (calibrating) {
+            if (e.actionMasked == MotionEvent.ACTION_UP) calibrationTap(e.x, e.y)
+            return true
+        }
         val hr = hostRect()
         val g = getGeometry()
         when (e.actionMasked) {
@@ -521,6 +579,15 @@ class ResizeOverlayView(
  * 끌기 배율 (마우스 감도와 같은 원리). 속도는 dp/ms.
  * 느리면(≤[SLOW]) 손가락의 [LOW]배, 빠르면(≥[FAST]) 1배, 그 사이는 부드럽게(제곱 곡선) 올라간다.
  */
+/** 터치 자동 보정: 줄마다 키 가운데에서 아래로 누른 거리(dp) 평균의 0.8배를 그 줄 아래 인식 경계 이동량으로 */
+object TouchCalibration {
+    const val FACTOR = 0.8f
+
+    fun shifts(samples: Map<Int, List<Float>>): Map<Int, Int> = samples.filterValues { it.isNotEmpty() }.mapValues { (_, v) ->
+        (v.average().toFloat() * FACTOR).roundToInt().coerceIn(KeyboardGeometry.HIT_MIN, KeyboardGeometry.HIT_MAX)
+    }
+}
+
 object DragGain {
     const val SLOW = 0.12f
     const val FAST = 0.9f

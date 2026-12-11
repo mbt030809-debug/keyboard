@@ -88,6 +88,7 @@
     <string name="resize_gap_link">키 간격 가로·세로 같이</string>
     <string name="resize_undo">되돌리기</string>
     <string name="resize_copy">다른 화면에도</string>
+    <string name="resize_hit_auto">키 눌러서 자동으로 맞추기</string>
     <string name="resize_title_split">⑤ 갈라진 자판</string>
     <string name="resize_badge_split">좌우 나눠쓰기</string>
     <string name="resize_desc_split">자판 가운데를 비우고 양손으로 나눠 쳐요</string>
