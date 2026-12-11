@@ -45,17 +45,6 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug
 
-      - name: Commit APK to dist
-        run: |
-          B=$(grep '^build=' app/version.properties | cut -d= -f2)
-          mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk "dist/mbt-keyboard-b${B}-$(date +%Y%m%d).apk"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "dist/mbt-keyboard-b${B}-$(date +%Y%m%d).apk"
-          git commit -m "dist: mbt-keyboard-b${B}-$(date +%Y%m%d).apk [skip ci]" || true
-          git push
-
       - name: Rename APK with date suffix
         run: |
           mkdir -p out
@@ -66,12 +55,15 @@ jobs:
           name: mbt-keyboard-debug-apk
           path: out/*.apk
 
+      # 앱의 업데이트 버튼이 받는 latest 릴리스는 기준 브랜치에서만 갱신한다 (작업 브랜치 push는 빌드 확인만)
       - name: Publish latest release (update button download)
+        if: github.ref_name == 'ccr-131ce975-kvfk2l'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           B=$(grep '^build=' app/version.properties | cut -d= -f2)
           cp app/build/outputs/apk/debug/app-debug.apk out/mbt-keyboard-latest.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "out/mbt-keyboard-b${B}-$(date +%Y%m%d).apk"
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest out/mbt-keyboard-latest.apk \
+          gh release create latest out/mbt-keyboard-latest.apk "out/mbt-keyboard-b${B}-$(date +%Y%m%d).apk" \
             --target "${GITHUB_SHA}" --title "MBT Keyboard b${B}" --notes "build ${B}"
