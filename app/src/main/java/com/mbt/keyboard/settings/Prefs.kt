@@ -114,8 +114,6 @@ object Prefs {
         return KeyboardGeometry(
             int("w", KeyboardGeometry.WIDTH_DEFAULT),
             int("h", KeyboardGeometry.HEIGHT_DEFAULT),
-            int("xd", KeyboardGeometry.X_DEFAULT),
-            int("r", KeyboardGeometry.RAISE_DEFAULT),
             gap,
             int("pl", KeyboardGeometry.PAD_DEFAULT),
             int("pt", KeyboardGeometry.PAD_DEFAULT),
@@ -144,8 +142,8 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
             .putInt(k("w"), c.widthPct)
             .putInt(k("h"), c.heightPct)
-            .putInt(k("xd"), c.xDp)
-            .putInt(k("r"), c.raiseDp)
+            .remove(k("xd"))                  // 없앤 위치 이동(좌우·띄우기)의 옛 값은 지운다
+            .remove(k("r"))
             .putInt(k("g"), c.gapPct)
             .putInt(k("pl"), c.padLeftDp)
             .putInt(k("pt"), c.padTopDp)

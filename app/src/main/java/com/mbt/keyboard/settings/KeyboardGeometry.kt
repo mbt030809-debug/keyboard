@@ -7,8 +7,6 @@ import kotlin.math.roundToInt
  *
  * @param widthPct 가로 길이: 화면 폭 대비 % (50~100)
  * @param heightPct 세로 길이: 키 높이 배율 % (70~150)
- * @param xDp 좌우 위치: 가운데에서 얼마나 옮겼는지(dp, 음수=왼쪽, 양수=오른쪽). 화면 밖으로는 못 나간다
- * @param raiseDp 상하 위치: 화면 바닥에서 위로 띄운 높이 (0~200dp)
  * @param gapPct 갈라진 정도: 나눠쓰기 때 두 묶음 사이 틈이 키보드 가로폭에서 차지하는 % (0~40). 화면 방향·접힘/펼침마다 따로 저장
  * @param padLeftDp 키 둘레 여백(키보드 바깥 프레임): 왼쪽 (0~40dp)
  * @param padTopDp 위쪽 여백
@@ -31,8 +29,6 @@ import kotlin.math.roundToInt
 data class KeyboardGeometry(
     val widthPct: Int = WIDTH_DEFAULT,
     val heightPct: Int = HEIGHT_DEFAULT,
-    val xDp: Int = X_DEFAULT,
-    val raiseDp: Int = RAISE_DEFAULT,
     val gapPct: Int = GAP_DEFAULT,
     val padLeftDp: Int = PAD_DEFAULT,
     val padTopDp: Int = PAD_DEFAULT,
@@ -57,8 +53,6 @@ data class KeyboardGeometry(
     fun clamped() = KeyboardGeometry(
         widthPct.coerceIn(WIDTH_MIN, WIDTH_MAX),
         heightPct.coerceIn(HEIGHT_MIN, HEIGHT_MAX),
-        xDp.coerceIn(X_MIN, X_MAX),
-        raiseDp.coerceIn(RAISE_MIN, RAISE_MAX),
         gapPct.coerceIn(GAP_MIN, GAP_MAX),
         padLeftDp.coerceIn(PAD_MIN, PAD_MAX),
         padTopDp.coerceIn(PAD_MIN, PAD_MAX),
@@ -116,16 +110,8 @@ data class KeyboardGeometry(
 
     fun widthPx(containerWidthPx: Int): Int = (containerWidthPx * widthPct / 100f).roundToInt()
 
-    /** 좌우로 움직일 수 있는 남는 공간(px) */
-    fun freePx(containerWidthPx: Int): Int = (containerWidthPx - widthPx(containerWidthPx)).coerceAtLeast(0)
-
-    /** 왼쪽 여백(px): 가운데 정렬 위치에서 [xDp]만큼 옮기되 화면 안으로 제한 */
-    fun leftMarginPx(containerWidthPx: Int, density: Float): Int {
-        val free = freePx(containerWidthPx)
-        return (free / 2f + xDp * density).roundToInt().coerceIn(0, free)
-    }
-
-    fun raisePx(density: Float): Int = (raiseDp * density).roundToInt()
+    /** 왼쪽 여백(px): 가로 길이를 줄이면 가운데 정렬 */
+    fun leftMarginPx(containerWidthPx: Int): Int = ((containerWidthPx - widthPx(containerWidthPx)).coerceAtLeast(0) / 2f).roundToInt()
 
     companion object {
         const val WIDTH_MIN = 50
@@ -138,14 +124,6 @@ data class KeyboardGeometry(
         const val HEIGHT_MAX = 150
         const val HEIGHT_STEP = 1
         const val HEIGHT_DEFAULT = 100
-
-        const val X_MIN = -600
-        const val X_MAX = 600
-        const val X_DEFAULT = 0
-
-        const val RAISE_MIN = 0
-        const val RAISE_MAX = 200
-        const val RAISE_DEFAULT = 0
 
         /** 0이면 나누지 않는다 (접힘 화면의 가로 모드에서 갈라진 자판을 끄는 값) */
         const val GAP_MIN = 0

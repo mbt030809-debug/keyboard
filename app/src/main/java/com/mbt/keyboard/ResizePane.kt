@@ -42,7 +42,7 @@ class ResizePane(
     private val nowLandscape = landscape
     /** 빨콩 위치를 편집 중인 언어 (미리보기도 이 언어 자판으로 보여 준다) */
     private var nubEnglish = false
-    private var geometry: KeyboardGeometry = Prefs.geometry(context, large, landscape).copy(xDp = 0, raiseDp = 0)
+    private var geometry: KeyboardGeometry = Prefs.geometry(context, large, landscape)
     /** 마지막으로 저장돼 있던 값. 화면에서 바꾸지 않았으면 다시 저장하지 않는다 (불러온 설정을 옛 값으로 덮지 않게) */
     private var savedGeometry = Prefs.geometry(context, large, landscape)
     private val host: FrameLayout
@@ -193,7 +193,7 @@ class ResizePane(
         if (l != large || la != landscape) {
             large = l; landscape = la
             savedGeometry = Prefs.geometry(context, large, landscape)
-            geometry = savedGeometry.copy(xDp = 0, raiseDp = 0)
+            geometry = savedGeometry
             undo.clear(); lastSnap = null
         }
         profileChips.forEach { (id, pl, pla) -> root.findViewById<Chip>(id).isChecked = pl == large && pla == landscape }
@@ -201,7 +201,6 @@ class ResizePane(
     }
 
     private fun defaults() = KeyboardGeometry(
-        xDp = 0, raiseDp = 0,
         gapPct = if (!large && landscape) KeyboardGeometry.GAP_NORMAL_LANDSCAPE_DEFAULT else KeyboardGeometry.GAP_DEFAULT,
     )
 
@@ -273,8 +272,7 @@ class ResizePane(
     internal fun copyTo(targets: List<Pair<Boolean, Boolean>>) {
         refresh()
         targets.forEach { (l, la) ->
-            val old = Prefs.geometry(context, l, la)
-            Prefs.setGeometry(context, l, geometry.copy(xDp = old.xDp, raiseDp = old.raiseDp), la)
+            Prefs.setGeometry(context, l, geometry, la)
             listOf(false, true).forEach { en ->
                 Prefs.setNubOffset(context, en, l, la,
                     Prefs.nubOffsetX(context, en, large, landscape), Prefs.nubOffsetY(context, en, large, landscape))
@@ -708,7 +706,7 @@ class ResizePane(
         }
         rememberForUndo()
         splitActive = if (large) Prefs.splitOnLargeScreen(context) else landscape
-        KeyboardHost.apply(host, containerWidthPx, geometry, density)
+        KeyboardHost.apply(host, containerWidthPx, geometry)
         keyboard.applyAppearancePrefs(context)
         keyboard.symbolOverrides = Prefs.symbolOverrides(context)
         keyboard.keyboardLayout = Layouts.byId(if (nubEnglish) Layouts.EN else Prefs.koreanLayout(context))

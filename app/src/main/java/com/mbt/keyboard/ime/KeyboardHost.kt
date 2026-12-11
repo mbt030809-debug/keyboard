@@ -14,12 +14,12 @@ object KeyboardHost {
      * @param host 키보드를 담은 뷰. 부모는 [FrameLayout]이어야 한다
      * @param containerWidthPx 부모(= 화면) 가로 폭
      */
-    fun apply(host: View, containerWidthPx: Int, geometry: KeyboardGeometry, density: Float) {
+    fun apply(host: View, containerWidthPx: Int, geometry: KeyboardGeometry) {
         val old = host.layoutParams as? FrameLayout.LayoutParams
         val lp = old ?: FrameLayout.LayoutParams(0, FrameLayout.LayoutParams.WRAP_CONTENT)
         val width = geometry.widthPx(containerWidthPx)
-        val left = geometry.leftMarginPx(containerWidthPx, density)
-        val bottom = geometry.raisePx(density)
+        val left = geometry.leftMarginPx(containerWidthPx)
+        val bottom = 0                       // 화면 바닥에 붙인다 (위치는 여백으로만 맞춘다)
         val gravity = Gravity.BOTTOM or Gravity.START
         // 같은 값이면 다시 넣지 않는다 (넣을 때마다 레이아웃을 다시 잡는다)
         if (old != null && lp.width == width && lp.height == FrameLayout.LayoutParams.WRAP_CONTENT && lp.gravity == gravity &&

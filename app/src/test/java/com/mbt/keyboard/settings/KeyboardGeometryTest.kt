@@ -6,14 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class KeyboardGeometryTest {
-    private val density = 2f
     private val screen = 1000          // 화면 폭(px)
 
     @Test fun defaultsAreFullWidthCenteredOnTheBottom() {
         val g = KeyboardGeometry()
         assertEquals(100, g.widthPct); assertEquals(100, g.heightPct)
-        assertEquals(0, g.xDp); assertEquals(0, g.raiseDp); assertEquals(18, g.gapPct)
-        assertEquals(1000, g.widthPx(screen)); assertEquals(0, g.leftMarginPx(screen, density))
+        assertEquals(18, g.gapPct)
+        assertEquals(1000, g.widthPx(screen)); assertEquals(0, g.leftMarginPx(screen))
     }
 
     @Test fun sizeStepsAreClampedToRange() {
@@ -28,27 +27,14 @@ class KeyboardGeometryTest {
         assertEquals(99, KeyboardGeometry().tallerBy(-1).heightPct)
     }
 
-    @Test fun narrowKeyboardStartsCenteredAndOffsetMovesIt() {
+    @Test fun narrowKeyboardIsCentered() {
         val narrow = KeyboardGeometry(widthPct = 60)                  // 남는 공간 400px
         assertEquals(600, narrow.widthPx(screen))
-        assertEquals(200, narrow.leftMarginPx(screen, density))      // 가운데
-        assertEquals(168, narrow.copy(xDp = -16).leftMarginPx(screen, density))   // 왼쪽으로 16dp = 32px
-        assertEquals(232, narrow.copy(xDp = 16).leftMarginPx(screen, density))
-    }
-
-    @Test fun marginNeverLeavesTheScreen() {
-        val narrow = KeyboardGeometry(widthPct = 60, xDp = -600)
-        assertEquals(0, narrow.leftMarginPx(screen, density))
-        assertEquals(400, narrow.copy(xDp = 600).leftMarginPx(screen, density))
-        assertEquals(0, KeyboardGeometry(widthPct = 100, xDp = 500).leftMarginPx(screen, density))
-    }
-
-    @Test fun raisePx() {
-        assertEquals(60, KeyboardGeometry(raiseDp = 20).raisePx(3f))
+        assertEquals(200, narrow.leftMarginPx(screen))               // 가운데
     }
 
     @Test fun clampedFixesOutOfRangeValues() {
-        assertEquals(KeyboardGeometry(50, 150, -600, 200, 40), KeyboardGeometry(1, 999, -9999, 999, 999).clamped())
+        assertEquals(KeyboardGeometry(50, 150, 40), KeyboardGeometry(1, 999, 999).clamped())
     }
 
     @Test fun gapDefaultsStepsAndLimits() {

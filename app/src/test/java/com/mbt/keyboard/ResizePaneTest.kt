@@ -218,15 +218,18 @@ class ResizePaneTest {
 
     @Test fun thereAreNoPositionMoveControlsAndOldSavedPositionIsIgnored() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
-        Prefs.setGeometry(ctx, large = false, KeyboardGeometry(raiseDp = 50, xDp = 40, widthPct = 80))
+        Prefs.setGeometry(ctx, large = false, KeyboardGeometry(widthPct = 80))
+        val p = ctx.getSharedPreferences(Prefs.FILE, android.content.Context.MODE_PRIVATE)
+        p.edit().putInt("geo_normal_xd", 40).putInt("geo_normal_r", 50).apply()     // 위치 이동이 있던 때의 옛 값
         ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
             sc.onActivity { a ->
                 val lp = previewHost(a).layoutParams as android.widget.FrameLayout.LayoutParams
                 assertEquals(0, lp.bottomMargin)                             // 띄우기 없음
                 val free = (a.resources.displayMetrics.widthPixels * 0.2f).toInt()
                 assertEquals(free / 2.0, lp.leftMargin.toDouble(), 2.0)
-                assertEquals(0, Prefs.geometry(a, large = false).raiseDp)
-                assertEquals(0, Prefs.geometry(a, large = false).xDp)
+                goTo(a, ResizeOverlayView.Part.FRAME)
+                press(controls(a).getChildAt(0).findViewById(R.id.stepPlus))      // 저장하면 옛 값은 지운다
+                assertFalse(p.contains("geo_normal_xd") || p.contains("geo_normal_r"))
             }
         }
     }

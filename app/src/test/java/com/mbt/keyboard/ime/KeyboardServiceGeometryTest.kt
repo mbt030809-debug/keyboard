@@ -66,7 +66,10 @@ class KeyboardServiceGeometryTest {
     @Test fun oldRaiseAndSideOffsetAreIgnoredNowThatPositionIsSetByMarginsOnly() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val density = ctx.resources.displayMetrics.density
-        Prefs.setGeometry(ctx, large = false, KeyboardGeometry(widthPct = 60, xDp = -16, raiseDp = 30))
+        Prefs.setGeometry(ctx, large = false, KeyboardGeometry(widthPct = 60))
+        // 위치 이동이 있던 때 저장된 옛 값
+        ctx.getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE).edit()
+            .putInt("geo_normal_xd", -16).putInt("geo_normal_r", 30).apply()
         val service = Robolectric.buildService(KeyboardService::class.java).create().get()
         val root = service.onCreateInputView() as FrameLayout
         layoutRoot(root, 1000)

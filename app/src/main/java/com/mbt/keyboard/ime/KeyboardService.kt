@@ -336,14 +336,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      */
     private fun applyGeometry(config: Configuration) {
         val large = ScreenProfile.isLarge(this)
-        val g = Prefs.geometry(this, large, config.orientation == Configuration.ORIENTATION_LANDSCAPE).copy(xDp = 0, raiseDp = 0)       // 위치 이동은 없앴다: 크기와 여백으로만 맞춘다
+        val g = Prefs.geometry(this, large, config.orientation == Configuration.ORIENTATION_LANDSCAPE)
         val density = resources.displayMetrics.density
         val screenW = when {
             rootWidthPx > 0 -> rootWidthPx
             config.screenWidthDp > 0 -> (config.screenWidthDp * density).toInt()
             else -> resources.displayMetrics.widthPixels
         }
-        KeyboardHost.apply(host, screenW, g, density)
+        KeyboardHost.apply(host, screenW, g)
         // 가로 모드처럼 화면이 낮으면 키 높이를 자동으로 줄인다 (사용자가 정한 세로 길이에 곱해진다)
         view.heightScale = g.heightScale * ScreenProfile.heightFactor(config.screenHeightDp)
         view.splitGapFraction = g.gapFraction
