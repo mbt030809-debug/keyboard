@@ -109,8 +109,10 @@
     <string name="clip_cleared">클립보드 기록을 지웠어요</string>
     <string name="english_title">영어 입력</string>
     <string name="nub_switch">빨콩 사용 (길게 누르고 밀면 커서 이동)</string>
+    <string name="nub_velocity_switch">빨콩 속도 방식 (멀수록 빠르게 연속 이동)</string>
     <string name="nub_edit_english">영문 키보드 위치 편집 (끄면 한글)</string>
     <string name="nub_pos_x">빨콩 좌우 위치</string>
+    <string name="nub_sens">빨콩 커서 감도</string>
     <string name="nub_pos_y">빨콩 상하 위치</string>
     <string name="autocaps_switch">첫 글자 자동 대문자</string>
     <string name="autocaps_desc">영어 자판에서 문장을 시작할 때(맨 처음, 마침표·물음표·느낌표 뒤, 새 줄)에 첫 글자를 자동으로 대문자로 입력해요</string>

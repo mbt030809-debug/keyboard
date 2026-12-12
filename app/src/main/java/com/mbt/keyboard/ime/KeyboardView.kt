@@ -3,6 +3,10 @@ package com.mbt.keyboard.ime
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Path
@@ -135,6 +139,10 @@ class KeyboardView(context: Context) : View(context) {
 
     /** 빨콩: 키보드 가운데의 동그란 커서 이동 버튼 (길게 누른 채 밀면 커서 이동) */
     var trackNub: Boolean = false
+    /** 빨콩 속도 방식(조이스틱): true면 빨콩 중심에서 멀수록 커서가 빠르게 연속 이동 */
+    var nubVelocity: Boolean = false
+    /** 빨콩 커서 감도(%) */
+    var nubSensPct: Int = 100
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** 빨콩 위치 보정(dp): 기본 위치에서 옮긴 만큼 (설정의 크기·위치 > 보조키) */
@@ -359,6 +367,9 @@ class KeyboardView(context: Context) : View(context) {
         var cursorDrag = false
         var dragAnchorX = 0f
         var dragAnchorY = 0f
+        var nubAccumX = 0f
+        var nubAccumY = 0f
+        var nubLastTickMs = 0L
         var lastX = 0f
         var lastY = 0f
         /** 쉬프트 키를 누르고 있음 */
@@ -372,6 +383,12 @@ class KeyboardView(context: Context) : View(context) {
                 cursorDrag = true
                 dragAnchorX = lastX
                 dragAnchorY = lastY
+                if (nubVelocity) {
+                    nubAccumX = 0f
+                    nubAccumY = 0f
+                    nubLastTickMs = SystemClock.uptimeMillis()
+                    handler.postDelayed(nubTick, NUB_TICK_MS)
+                }
                 haptics?.longPress()
                 invalidate()
                 return@Runnable
@@ -398,9 +415,21 @@ class KeyboardView(context: Context) : View(context) {
             }
         }
 
+        val nubTick = object : Runnable {
+            override fun run() {
+                if (!cursorDrag || !nub || !nubVelocity) return
+                val now = SystemClock.uptimeMillis()
+                val dt = ((now - nubLastTickMs).coerceIn(1L, 100L)) / 1000f
+                nubLastTickMs = now
+                tickNubVelocity(this@Pointer, dt)
+                handler.postDelayed(this, NUB_TICK_MS)
+            }
+        }
+
         fun cancelTimers() {
             handler.removeCallbacks(longPress)
             handler.removeCallbacks(repeat)
+            handler.removeCallbacks(nubTick)
         }
     }
 
@@ -1026,6 +1055,12 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         set(v) { if (field != v) { field = v; invalidate() } }
     var bgGlassStrength: Float = 0.85f
         set(v) { if (field != v) { field = v; invalidate() } }
+    var refractGain: Float = 1.28f
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var refractBandDp: Float = 8f
+        set(v) { if (field != v) { field = v; invalidate() } }
+    var refractCaDp: Float = 2f
+        set(v) { if (field != v) { field = v; invalidate() } }
     val effectiveGlassType: Int get() = effGlass
     private val effGlass: Int get() = if (glassType >= 0) glassType else if (theme.frost) 1 else 0
     private val glassNone get() = glassType == com.mbt.keyboard.settings.Prefs.GLASS_NONE
@@ -1425,6 +1460,51 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         glassPaint.style = Paint.Style.FILL
     }
 
+
+    private val refractPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val refractMask = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
+    private val refractCh = arrayOf(
+        ColorMatrixColorFilter(ColorMatrix(floatArrayOf(1f,0f,0f,0f,0f, 0f,0f,0f,0f,0f, 0f,0f,0f,0f,0f, 0f,0f,0f,0f,255f))),
+        ColorMatrixColorFilter(ColorMatrix(floatArrayOf(0f,0f,0f,0f,0f, 0f,1f,0f,0f,0f, 0f,0f,0f,0f,0f, 0f,0f,0f,0f,255f))),
+        ColorMatrixColorFilter(ColorMatrix(floatArrayOf(0f,0f,0f,0f,0f, 0f,0f,0f,0f,0f, 0f,0f,1f,0f,0f, 0f,0f,0f,0f,255f))),
+    )
+    private val refractRect = RectF()
+
+    /** 3D 키 가장자리 굴절: 키 안쪽 8dp 띠에 뒷배경을 1.28배 확대해 비추고 R·B 채널을 2dp 어긋나게 해 색수차를 낸다 (시안 2단계) */
+    private fun drawEdgeRefraction(canvas: Canvas, r: RectF, radius: Float, strength: Float, tabShiftX: Float, tabShiftY: Float) {
+        val bmp = frostBlur ?: return
+        if (strength <= 0.01f || r.width() < 16f * density || r.height() < 16f * density) return
+        val gain = refractGain
+        val band = refractBandDp * density
+        val shift = refractCaDp * density
+        if (band < 1f) return
+        val cx = r.centerX(); val cy = r.centerY()
+        val bx = cx + tabShiftX; val by = cy + frostExtraTopPx() + tabShiftY
+        val layer = canvas.saveLayerAlpha(r, (strength * 255f).toInt().coerceIn(0, 255))
+        for (i in 0..2) {
+            val dx = when (i) { 0 -> shift; 2 -> -shift; else -> 0f }
+            refractPaint.colorFilter = refractCh[i]
+            refractPaint.xfermode = if (i == 0) null else PorterDuffXfermode(PorterDuff.Mode.ADD)
+            canvas.save()
+            canvas.translate(cx + dx, cy)
+            canvas.scale(gain, gain)
+            canvas.translate(-bx, -by)
+            canvas.drawBitmap(bmp, 0f, 0f, refractPaint)
+            canvas.restore()
+        }
+        refractPaint.colorFilter = null; refractPaint.xfermode = null
+        // 안쪽은 지워 가장자리 띠만 남긴다 (여러 겹으로 안쪽 경계를 부드럽게)
+        val steps = 4
+        for (k in 0 until steps) {
+            val inset = band * (0.55f + 0.45f * k / (steps - 1))
+            refractMask.alpha = if (k == steps - 1) 255 else 255 / steps * (k + 1)
+            refractRect.set(r.left + inset, r.top + inset, r.right - inset, r.bottom - inset)
+            val rr = (radius - inset).coerceAtLeast(2f)
+            canvas.drawRoundRect(refractRect, rr, rr, refractMask)
+        }
+        canvas.restoreToCount(layer)
+    }
+
     private val keyPath = Path()
     private val icons = KeyIcons(density, paint)
 
@@ -1580,6 +1660,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             drawReedOverlay(canvas, r.left, r.top, r.right, r.bottom, keyG, pitchDp = 7.2f, tabShiftX = tabShiftX, tabShiftY = tabShiftY, backdropAlpha = keyOpacity)
         } else if (gType == 3) {
             // 3D: 좌상단 사선 곡면 경계 반사면 + 상·하단 테두리 응축 후 소멸 효과
+            drawEdgeRefraction(canvas, r, radius, keyG, tabShiftX, tabShiftY)
             optics.draw3dDomeOptics(canvas, r, radius, radius, radius, radius, keyG, isPlate = false)
         } else if (gType == 4) {
             // 무광: 프로스티드 젖빛 3D 필로우 베벨 + 미세 실리카 입자 + 새틴 림
@@ -1706,10 +1787,29 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.restore()
     }
 
-    private fun drawBackground(canvas: Canvas) {
-        if (bgGlassOn) { drawFrostPlate(canvas); return }
-        val w = width.toFloat(); val h = height.toFloat()
-        val rPlate = plateRadiusFor(w, h, theme.frost || keyGlassOn)
+    private val keysClipPath = Path()
+    private val nubGapPath = Path()
+
+    private fun buildKeysClipPath() {
+        keysClipPath.rewind()
+        val useFrostKey = keyGlassOn
+        for (cell in cells) {
+            val r = cell.inner
+            val rad = keyRadiusFor(r, useFrostKey)
+            keysClipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
+        }
+        if (trackNub) {
+            nubCenter()?.let { c ->
+                val nr = NUB_R_DP * density
+                nubGapPath.rewind()
+                nubGapPath.addCircle(c.x, c.y, nr + NUB_GAP_DP * density, Path.Direction.CW)
+                keysClipPath.op(nubGapPath, Path.Op.DIFFERENCE)
+                keysClipPath.addCircle(c.x, c.y, nr, Path.Direction.CW)
+            }
+        }
+    }
+
+    private fun drawPlainPlate(canvas: Canvas, w: Float, h: Float, rPlate: Float) {
         glassPath.rewind()
         glassPath.addRoundRect(RectF(0f, 0f, w, h), floatArrayOf(rPlate, rPlate, rPlate, rPlate, 0f, 0f, 0f, 0f), Path.Direction.CW)
         val shader = theme.backgroundShader(w, h)
@@ -1720,11 +1820,36 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         } else {
             bgPaint.color = 0xFFFFFFFF.toInt()
             bgPaint.shader = shader
-            bgPaint.alpha = 255
+            bgPaint.alpha = (bgOpacity * 255f).toInt().coerceIn(0, 255)
             canvas.drawPath(glassPath, bgPaint)
             bgPaint.alpha = 255
             bgPaint.shader = null
         }
+    }
+
+    private fun drawBackground(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        if (bgGlassOn) {
+            if (cells.isNotEmpty()) {
+                buildKeysClipPath()
+                val rPlate = plateRadiusFor(w, h)
+                // 키 영역 안에는 유리효과 없는 순수 배경만 깔아 배경 유리 패턴이 키에 비치지 않게 차단
+                canvas.save()
+                canvas.clipPath(keysClipPath)
+                drawPlainPlate(canvas, w, h, rPlate)
+                canvas.restore()
+                // 키 영역 바깥(여백·테두리)에만 배경 유리효과를 그린다
+                canvas.save()
+                canvas.clipOutPath(keysClipPath)
+                drawFrostPlate(canvas)
+                canvas.restore()
+            } else {
+                drawFrostPlate(canvas)
+            }
+            return
+        }
+        val rPlate = plateRadiusFor(w, h, theme.frost || keyGlassOn)
+        drawPlainPlate(canvas, w, h, rPlate)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -2312,27 +2437,51 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             if (hypot(x - p.downX, y - p.downY) > NUB_SLOP_DP * density) p.cancelTimers()
             return
         }
-        val dx = x - p.dragAnchorX
-        val dy = y - p.dragAnchorY
-        if (abs(dx) >= abs(dy)) {
-            val stepPx = DRAG_STEP_DP * density
-            val steps = (dx / stepPx).toInt()
-            if (steps != 0) {
-                p.dragAnchorX += steps * stepPx
-                p.dragAnchorY = y
-                listener?.onCursorMove(steps)
-            }
+        if (nubVelocity) return
+        // 아이폰 스페이스바 트랙패드처럼 가로·세로를 동시에 따로 누적 (남은 거리는 보존)
+        val k = 100f / nubSensPct
+        val stepX = DRAG_STEP_DP * density * k
+        val stepY = NUB_STEP_Y_DP * density * k
+        val sx = ((x - p.dragAnchorX) / stepX).toInt()
+        val sy = ((y - p.dragAnchorY) / stepY).toInt()
+        if (sx != 0) { p.dragAnchorX += sx * stepX; listener?.onCursorMove(sx) }
+        if (sy != 0) { p.dragAnchorY += sy * stepY; listener?.onCursorMoveVertical(sy) }
+    }
+
+    /** 속도 방식(조이스틱): 빨콩 중심에서 손가락까지의 거리에 따라 연속으로 커서 이동 */
+    private fun tickNubVelocity(p: Pointer, dtSec: Float) {
+        val c = nubCenter() ?: return
+        val dxDp = (p.lastX - c.x) / density
+        val dyDp = (p.lastY - c.y) / density
+        val sens = nubSensPct / 100f
+
+        val effX = (abs(dxDp) - NUB_DEAD_X_DP).coerceAtLeast(0f)
+        if (effX == 0f) {
+            p.nubAccumX = 0f
         } else {
-            val stepPx = NUB_STEP_Y_DP * density
-            val steps = (dy / stepPx).toInt()
-            if (steps != 0) {
-                p.dragAnchorY += steps * stepPx
-                p.dragAnchorX = x
-                listener?.onCursorMoveVertical(steps)
-            }
+            val nx = (effX / (NUB_MAX_DIST_DP - NUB_DEAD_X_DP)).coerceIn(0f, 1f)
+            val rateX = (NUB_VEL_MIN_X + (NUB_VEL_MAX_X - NUB_VEL_MIN_X) * nx * nx) * sens
+            p.nubAccumX += (if (dxDp > 0f) 1f else -1f) * rateX * dtSec
+            val sx = p.nubAccumX.toInt()
+            if (sx != 0) { p.nubAccumX -= sx; listener?.onCursorMove(sx) }
+        }
+
+        val effY = (abs(dyDp) - NUB_DEAD_Y_DP).coerceAtLeast(0f)
+        if (effY == 0f) {
+            p.nubAccumY = 0f
+        } else {
+            val ny = (effY / (NUB_MAX_DIST_DP - NUB_DEAD_Y_DP)).coerceIn(0f, 1f)
+            val rateY = (NUB_VEL_MIN_Y + (NUB_VEL_MAX_Y - NUB_VEL_MIN_Y) * ny * ny) * sens
+            p.nubAccumY += (if (dyDp > 0f) 1f else -1f) * rateY * dtSec
+            val sy = p.nubAccumY.toInt()
+            if (sy != 0) { p.nubAccumY -= sy; listener?.onCursorMoveVertical(sy) }
         }
     }
 
+    private val nubDimPaint = Paint().apply {
+        color = 0x55000000   // 키 레이어 알파를 약 33%로
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+    }
     private val nubPt = PointF()
 
     /** 기본 위치에 설정 보정을 더하되, 키보드 전체 영역(뷰 안) 어디든 갈 수 있고 밖으로는 나가지 않는다 */
@@ -2355,17 +2504,27 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         var active = false
         for (i in 0 until pointers.size()) { val q = pointers.valueAt(i); if (q.nub && q.cursorDrag) active = true }
         val r = NUB_R_DP * density * (if (active) 1.15f else 1f)
+        if (active) canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), nubDimPaint)   // 트랙패드 모드: 키 글자·키를 흐리게
         canvas.drawCircle(c.x, c.y, r + NUB_GAP_DP * density, nubClearPaint)   // 키 레이어에 원형 구멍 (빨콩 둘레 여백)
         canvas.restoreToCount(layer)                                           // 키 레이어를 배경 위에 합성
-        val base = theme.enterKey or (0xFF shl 24)
-        val rgb = base and 0x00FFFFFF
-        paint.shader = gradients.radial(
-            c.x - r * 0.25f, c.y - r * 0.3f, r * 1.4f,
-            intArrayOf(lerpColor(base, 0xFFFFFFFF.toInt(), 0.35f), base, lerpColor(base, 0xFF000000.toInt(), 0.25f)),
-            floatArrayOf(0f, 0.6f, 1f), android.graphics.Shader.TileMode.CLAMP,
-        )
-        canvas.drawCircle(c.x, c.y, r, paint)
-        paint.shader = null
+        val base = withKeyOpacity(theme.enterKey)
+        val rgb = theme.enterKey and 0x00FFFFFF
+        val nubRect = RectF(c.x - r, c.y - r, c.x + r, c.y + r)
+        if (keyGlassOn) {
+            drawFrostKey(canvas, nubRect, r, base, false, pressT = if (active) 1f else 0f)
+        } else {
+            if (theme.keyShadow) {
+                paint.color = 0x26000000
+                canvas.drawCircle(c.x, c.y + 1.5f * density, r, paint)
+            }
+            paint.color = base
+            canvas.drawCircle(c.x, c.y, r, paint)
+            if (theme.keyBorder != 0) {
+                borderPaint.strokeWidth = density
+                borderPaint.color = theme.keyBorder
+                canvas.drawCircle(c.x, c.y, r - density / 2f, borderPaint)
+            }
+        }
         if (active) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 2f * density
@@ -2373,8 +2532,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             canvas.drawCircle(c.x, c.y, r + NUB_GAP_DP * density + 2f * density, paint)
             paint.style = Paint.Style.FILL
         }
-        paint.color = 0x59FFFFFF
-        canvas.drawCircle(c.x - r * 0.3f, c.y - r * 0.35f, r * 0.3f, paint)
     }
 
     /** 테스트용: 빨콩 중심 (꺼져 있으면 null) */
@@ -2531,6 +2688,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
         splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
         trackNub = com.mbt.keyboard.settings.Prefs.trackNubEnabled(ctx)
+        nubSensPct = com.mbt.keyboard.settings.Prefs.nubSens(ctx)
+        nubVelocity = com.mbt.keyboard.settings.Prefs.nubVelocityMode(ctx)
         reloadNubOffset()
     }
 
@@ -2636,6 +2795,14 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         const val NUB_HIT_DP = 18f
         const val NUB_SLOP_DP = 10f
         const val NUB_STEP_Y_DP = 28f
+        const val NUB_TICK_MS = 16L
+        const val NUB_DEAD_X_DP = 10f
+        const val NUB_DEAD_Y_DP = 14f
+        const val NUB_MAX_DIST_DP = 120f
+        const val NUB_VEL_MIN_X = 2.0f
+        const val NUB_VEL_MAX_X = 36f
+        const val NUB_VEL_MIN_Y = 1.2f
+        const val NUB_VEL_MAX_Y = 14f
 
         /** 누르고 있으면 반복되는 키 */
         val REPEAT_TYPES = setOf(KeyType.BACKSPACE)

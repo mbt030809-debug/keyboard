@@ -443,6 +443,10 @@ class ResizePane(
     private fun buildNub() {
         addNubSwitch()
         if (!Prefs.trackNubEnabled(context)) return
+        addSplitSwitch(View.generateViewId(), R.string.nub_velocity_switch, Prefs.nubVelocityMode(context)) { Prefs.setNubVelocityMode(context, it) }
+        addStepper(R.string.nub_sens,
+            { Prefs.setNubSens(context, Prefs.nubSens(context) + it * 10) }, { "${Prefs.nubSens(context)}%" },
+            { Prefs.nubSens(context) > Prefs.NUB_SENS_MIN }, { Prefs.nubSens(context) < Prefs.NUB_SENS_MAX })
         val max = Prefs.NUB_OFFSET_MAX
         addLinkedStepper(context.getString(R.string.nub_pos_x), ResizeOverlayView.Target.NUB_MOVE,
             { setNub(nubX() + it, nubY()) }, { "${nubX()}dp" }, { nubX() > -max }, { nubX() < max }, range = -max..max, current = { nubX() })

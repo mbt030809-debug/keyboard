@@ -188,6 +188,15 @@ class SettingsActivity : AppCompatActivity() {
             if (fromUser) Prefs.setBgGlassStrengthPercent(this, value.toInt())
         }
 
+        fun bindRefract(sliderId: Int, valueId: Int, get: () -> Int, set: (Int) -> Unit, fmt: (Int) -> String) {
+            val sl = findViewById<Slider>(sliderId); val tv = findViewById<TextView>(valueId)
+            sl.value = get().toFloat(); tv.text = fmt(get())
+            sl.addOnChangeListener { _, value, fromUser -> tv.text = fmt(value.toInt()); if (fromUser) set(value.toInt()) }
+        }
+        bindRefract(R.id.sliderRefract, R.id.valueRefract, { Prefs.refractGainPercent(this) }, { Prefs.setRefractGainPercent(this, it) }) { "${it / 100f}배" }
+        bindRefract(R.id.sliderRefractBand, R.id.valueRefractBand, { Prefs.refractBandDp(this) }, { Prefs.setRefractBandDp(this, it) }) { "${it}dp" }
+        bindRefract(R.id.sliderRefractCa, R.id.valueRefractCa, { Prefs.refractCaDp(this) }, { Prefs.setRefractCaDp(this, it) }) { "${it}dp" }
+
         val sliderLeftNumDark = findViewById<Slider>(R.id.sliderLeftNumberDark)
         val valueLeftNumDark = findViewById<TextView>(R.id.valueLeftNumberDark)
         sliderLeftNumDark.value = Prefs.leftNumberDarkPercent(this).toFloat()

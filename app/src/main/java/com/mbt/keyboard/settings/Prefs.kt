@@ -175,6 +175,22 @@ object Prefs {
     fun setTrackNubEnabled(context: Context, on: Boolean) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_TRACK_NUB, on).apply()
 
+    const val KEY_NUB_SENS = "nub_sens"
+    const val NUB_SENS_MIN = 20
+    const val NUB_SENS_MAX = 400
+    /** 빨콩 커서 이동 감도(%). 클수록 조금만 밀어도 많이 움직인다 */
+    fun nubSens(context: Context): Int =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_NUB_SENS, 100).coerceIn(NUB_SENS_MIN, NUB_SENS_MAX)
+    fun setNubSens(context: Context, pct: Int) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_NUB_SENS, pct.coerceIn(NUB_SENS_MIN, NUB_SENS_MAX)).apply()
+
+    const val KEY_NUB_VELOCITY = "nub_velocity"
+    /** 빨콩 속도 방식(조이스틱): 켜면 빨콩 중심에서 멀어질수록 커서가 빠르게 연속 이동, 끄면 민 거리만큼 이동(트랙패드) */
+    fun nubVelocityMode(context: Context): Boolean =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_NUB_VELOCITY, false)
+    fun setNubVelocityMode(context: Context, on: Boolean) =
+        context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_NUB_VELOCITY, on).apply()
+
     const val KEY_NUB_X = "nub_x"
     const val KEY_NUB_Y = "nub_y"
     const val NUB_OFFSET_MAX = 600
@@ -405,6 +421,9 @@ fun setBgRadiusDp(context: Context, dp: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putInt(KEY_BG_RADIUS_DP, dp.coerceIn(KEY_RADIUS_MIN, KEY_RADIUS_MAX)).apply()
 const val KEY_BG_GLASS_STRENGTH = "bg_glass_strength_pct"
+const val KEY_REFRACT_GAIN = "refract_gain_pct"
+const val KEY_REFRACT_BAND = "refract_band_dp"
+const val KEY_REFRACT_CA = "refract_ca_dp"
 
 fun textColor(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_TEXT_COLOR, 0)
@@ -429,6 +448,19 @@ fun setKeyGlassStrengthPercent(context: Context, pct: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
     .putInt(KEY_KEY_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
     
+fun refractGainPercent(context: Context): Int =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_GAIN, 128).coerceIn(100, 160)
+fun setRefractGainPercent(context: Context, v: Int) =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_GAIN, v.coerceIn(100, 160)).apply()
+fun refractBandDp(context: Context): Int =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_BAND, 8).coerceIn(0, 16)
+fun setRefractBandDp(context: Context, v: Int) =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_BAND, v.coerceIn(0, 16)).apply()
+fun refractCaDp(context: Context): Int =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_CA, 2).coerceIn(0, 4)
+fun setRefractCaDp(context: Context, v: Int) =
+    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_CA, v.coerceIn(0, 4)).apply()
+
 fun bgGlassStrengthPercent(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_BG_GLASS_STRENGTH, 65)
     .coerceIn(0, 100)
