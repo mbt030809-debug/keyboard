@@ -43,7 +43,7 @@
 
     </LinearLayout>
 
-    <!-- 화면 상태 4가지(지금 화면이 아닌 것도 고칠 수 있음) + 되돌리기·기본값·다른 화면에도 -->
+    <!-- 모드 칩(크기·여백·보조키) + 되돌리기·초기화. 지금 화면 상태 값만 고친다 -->
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -58,33 +58,29 @@
             android:orientation="horizontal">
 
             <com.google.android.material.chip.Chip
-                android:id="@+id/profileFoldPortrait"
+                android:id="@+id/modeSize"
                 style="@style/Widget.Mbt.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
-                android:checkable="true" />
+                android:checkable="true"
+                android:text="@string/resize_mode_size" />
             <com.google.android.material.chip.Chip
-                android:id="@+id/profileFoldLandscape"
+                android:id="@+id/modeMargin"
                 style="@style/Widget.Mbt.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
-                android:checkable="true" />
+                android:checkable="true"
+                android:text="@string/resize_mode_margin" />
             <com.google.android.material.chip.Chip
-                android:id="@+id/profileOpenPortrait"
+                android:id="@+id/modeSide"
                 style="@style/Widget.Mbt.Chip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginEnd="6dp"
-                android:checkable="true" />
-            <com.google.android.material.chip.Chip
-                android:id="@+id/profileOpenLandscape"
-                style="@style/Widget.Mbt.Chip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:checkable="true" />
+                android:checkable="true"
+                android:text="@string/resize_mode_side" />
             <com.google.android.material.chip.Chip
                 android:id="@+id/undoChip"
                 style="@style/Widget.Mbt.Chip"
@@ -102,14 +98,6 @@
                 android:layout_marginEnd="6dp"
                 android:checkable="false"
                 android:text="@string/resize_reset" />
-            <com.google.android.material.chip.Chip
-                android:id="@+id/copyChip"
-                style="@style/Widget.Mbt.Chip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="6dp"
-                android:checkable="false"
-                android:text="@string/resize_copy" />
         </LinearLayout>
     </HorizontalScrollView>
 
@@ -172,6 +160,32 @@
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
     </ScrollView>
+
+    <!-- 크기 모드에서 바로 바꿔 보는 버튼: 보조탭 켜기, 숫자 위치 -->
+    <LinearLayout
+        android:id="@+id/quickRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp">
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/quickTab"
+            style="@style/Widget.Mbt.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:checkable="false" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/quickNum"
+            style="@style/Widget.Mbt.Chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:checkable="false" />
+    </LinearLayout>
 
     <!-- 실제 키보드와 같은 하단 위치의 미리보기 -->
     <FrameLayout
