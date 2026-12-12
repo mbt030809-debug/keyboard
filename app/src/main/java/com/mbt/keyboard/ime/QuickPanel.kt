@@ -173,6 +173,7 @@ class QuickPanel(
                     setOnClickListener {
                         val act = undoAction
                         clearUndo()
+                        render()
                         act?.invoke()
                     }
                 },
