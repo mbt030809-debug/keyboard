@@ -150,4 +150,19 @@ class QuickPanelTest {
         panel.open(full, clips, QuickPanel.TAB_PHRASES, editing = true)
         assertTrue("+ 추가" !in bodyTexts())
     }
+
+    @Test fun afterDeletingAPhraseUndoShowsBrieflyAndRestores() {
+        panel.open(phrases, clips, QuickPanel.TAB_PHRASES, editing = true)
+        var undone = 0
+        panel.showUndo("지운 문구") { undone++ }
+        val row = panel.findViewById<TextView>(com.mbt.keyboard.R.id.phraseUndo)
+        assertTrue(row.text.toString().contains("되돌리기"))
+        row.performClick()
+        assertEquals(1, undone)
+        assertEquals(null, panel.findViewById<TextView?>(com.mbt.keyboard.R.id.phraseUndo))
+        panel.showUndo("또 지운 문구") { undone++ }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(QuickPanel.UNDO_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(null, panel.findViewById<TextView?>(com.mbt.keyboard.R.id.phraseUndo))     // 잠시 뒤 사라진다
+        assertEquals(1, undone)
+    }
 }

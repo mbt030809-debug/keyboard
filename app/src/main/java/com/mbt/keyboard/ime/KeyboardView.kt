@@ -448,8 +448,16 @@ class KeyboardView(context: Context) : View(context) {
 
     /** 터치가 어느 줄인지 가를 때 쓰는 줄 윗경계. 줄별 인식 영역 이동이 반영된다 (눈에 보이는 위치는 [rowTops]) */
     private var hitTops = FloatArray(0)
-    /** 본판 첫 줄의 인식 경계 번호 (0=숫자 줄, 1=첫 글자 줄). -1이면 경계를 옮길 수 없는 자판 */
-    private var hitShiftFirst = -1
+    /**
+     * 본판 첫 줄의 인식 경계 번호 (0=숫자 줄(모아키는 쌍자음 줄), 1=첫 글자 줄). -1이면 경계를 옮길 수 없는 자판.
+     * 숫자 왼쪽/상단탭 자판은 본판에 숫자 줄이 없어 첫 글자 줄이 1번이다. 크기 조절 화면도 같은 값을 쓴다
+     */
+    private val hitShiftFirst: Int
+        get() {
+            val l = effective() ?: return -1
+            if (!(isNumberRow(0) || l.moaki || l.sideKeys.isNotEmpty() || hasTopNumberRow)) return -1
+            return if ((l.sideKeys.isNotEmpty() || hasTopNumberRow) && !l.moaki) 1 else 0
+        }
 
     /** 설정 화면 미리보기에서 인식 영역 경계를 점선으로 보여준다 */
     var showHitZones: Boolean = false
@@ -801,12 +809,9 @@ class KeyboardView(context: Context) : View(context) {
         cells = out
         rowCells = rows
         hitTops = FloatArray(rowTops.size) { rowTops[it] }
-        hitShiftFirst = -1
-        if (isNumberRow(0) || layout.moaki || layout.sideKeys.isNotEmpty() || hasTopNumberRow) {
-            // 줄 k(0=숫자 줄(모아키는 쌍자음 줄), 1~3=글자 줄)의 아래 경계 = 다음 줄의 윗경계를 hitShiftDp[k]만큼 아래로.
-            // 숫자 왼쪽/상단탭 자판은 본판에 숫자 줄이 없어 첫 글자 줄이 1번이다
-            val first = if ((layout.sideKeys.isNotEmpty() || hasTopNumberRow) && !layout.moaki) 1 else 0
-            hitShiftFirst = first
+        val first = hitShiftFirst
+        if (first >= 0) {
+            // 줄 k(0=숫자 줄(모아키는 쌍자음 줄), 1~3=글자 줄)의 아래 경계 = 다음 줄의 윗경계를 hitShiftDp[k]만큼 아래로
             for (r in 1..minOf(4, rowTops.size - 1)) {
                 val shift = frame.hitShiftDp.getOrElse(r - 1 + first) { 0 } * density
                 hitTops[r] = (rowTops[r] + shift).coerceAtLeast(hitTops[r - 1] + 1f)
@@ -1784,7 +1789,19 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private val keysClipPath = Path()
     private val nubGapPath = Path()
 
+    /** 키 클립 경로를 마지막으로 만든 조건 (같으면 다시 만들지 않는다: 매 프레임 Path.op를 피함) */
+    private var clipForCells: List<Cell>? = null
+    private var clipForNub: PointF? = null
+    private var clipForGlass = false
+    private var clipForRadiusDp = Float.NaN
+
     private fun buildKeysClipPath() {
+        val nubNow = if (trackNub) nubCenter()?.let { PointF(it.x, it.y) } else null
+        if (clipForCells === cells && clipForNub == nubNow && clipForGlass == keyGlassOn && clipForRadiusDp == keyRadiusDp) return
+        clipForCells = cells
+        clipForNub = nubNow
+        clipForGlass = keyGlassOn
+        clipForRadiusDp = keyRadiusDp
         keysClipPath.rewind()
         val useFrostKey = keyGlassOn
         for (cell in cells) {
@@ -1792,14 +1809,12 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val rad = keyRadiusFor(r, useFrostKey)
             keysClipPath.addRoundRect(r, rad, rad, Path.Direction.CW)
         }
-        if (trackNub) {
-            nubCenter()?.let { c ->
-                val nr = NUB_R_DP * density
-                nubGapPath.rewind()
-                nubGapPath.addCircle(c.x, c.y, nr + NUB_GAP_DP * density, Path.Direction.CW)
-                keysClipPath.op(nubGapPath, Path.Op.DIFFERENCE)
-                keysClipPath.addCircle(c.x, c.y, nr, Path.Direction.CW)
-            }
+        nubNow?.let { c ->
+            val nr = NUB_R_DP * density
+            nubGapPath.rewind()
+            nubGapPath.addCircle(c.x, c.y, nr + NUB_GAP_DP * density, Path.Direction.CW)
+            keysClipPath.op(nubGapPath, Path.Op.DIFFERENCE)
+            keysClipPath.addCircle(c.x, c.y, nr, Path.Direction.CW)
         }
     }
 
@@ -2094,6 +2109,9 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             if (keys.isNullOrEmpty()) null else (r - 1 + hitShiftFirst) to keys
         }
     }
+
+    /** 터치 인식 선 r(1부터)이 [KeyboardFrame.hitShiftDp]의 몇 번인지: r - 1 + 이 값. -1이면 이 자판은 경계를 옮기지 않는다 */
+    internal val hitLineFirst: Int get() = hitShiftFirst
 
     /** 키 위치 확인용 (테스트) */
     internal fun keyRects(): List<Pair<Key, RectF>> = cells.map { it.key to RectF(it.rect) }

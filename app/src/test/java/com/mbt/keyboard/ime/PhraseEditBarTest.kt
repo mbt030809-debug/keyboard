@@ -92,4 +92,25 @@ class PhraseEditBarTest {
         assertEquals(1, cancelled)
         assertEquals(listOf("잠시만요"), saved)
     }
+
+    @Test fun deleteSitsAwayFromCancelAndSave() {
+        bar.start("안녕", canDelete = true)
+        assertEquals("삭제", (bar.getChildAt(0) as TextView).text.toString())
+        assertEquals(bar.field, bar.getChildAt(1))
+        button("삭제").performClick()
+        assertEquals(1, deleted)
+    }
+
+    @Test fun cursorIsDrawnWithoutFocus() {
+        bar.start("가나다", canDelete = true)
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(2, bar.field.selectionEnd)
+        bar.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY))
+        bar.layout(0, 0, 800, 120)
+        val bmp = android.graphics.Bitmap.createBitmap(800, 120, android.graphics.Bitmap.Config.ARGB_8888)
+        bar.draw(android.graphics.Canvas(bmp))                                  // 포커스 없이 그려도 문제없다
+        key(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)
+        bar.draw(android.graphics.Canvas(bmp))                                  // 선택 영역도
+        assertEquals(0, bar.field.selectionStart)
+    }
 }

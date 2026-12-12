@@ -2,12 +2,16 @@ package com.mbt.keyboard.ime
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.text.InputFilter
 import android.text.InputType
 import android.text.Selection
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputConnectionWrapper
@@ -36,7 +40,7 @@ class PhraseEditBar(
 
     private val density = resources.displayMetrics.density
 
-    val field = EditText(context).apply {
+    val field = CaretField(context, theme.accent).apply {
         textSize = 15f
         setTextColor(theme.text)
         setHintTextColor(theme.text and 0x00FFFFFF or 0x80000000.toInt())
@@ -55,7 +59,7 @@ class PhraseEditBar(
         }
     }
 
-    private val deleteButton = button("삭제", theme) { listener.onDelete() }
+    private val deleteButton = button("삭제", theme) { listener.onDelete() }.apply { alpha = 0.75f }
 
     /** 편집 중 키보드가 쓰는 입력 연결 */
     val inputConnection: InputConnection = KeyHandling(
@@ -67,8 +71,9 @@ class PhraseEditBar(
         gravity = Gravity.CENTER_VERTICAL
         background = theme.backgroundDrawable()
         setPadding(dp(6), dp(4), dp(4), dp(4))
-        addView(field, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        // 삭제는 취소·저장과 떨어진 왼쪽 끝에 둔다 (잘못 눌러도 패널에서 되돌릴 수 있다)
         addView(deleteButton, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        addView(field, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         addView(button("취소", theme) { listener.onCancel() }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         addView(button("저장", theme, bold = true) { save() }, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
     }
@@ -93,6 +98,52 @@ class PhraseEditBar(
     }
 
     private fun dp(v: Int) = (v * density).toInt()
+
+    /**
+     * 포커스 없이도 커서·선택 영역을 그리는 입력칸. 포커스를 받으면 앱 입력창이 키보드를 잃으므로
+     * 시스템 커서 대신 직접 그리고, 누른 곳으로 커서를 옮긴다
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    class CaretField(context: Context, accent: Int) : EditText(context) {
+        private val caretPaint = Paint().apply { color = accent }
+        private val selPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent and 0x00FFFFFF or 0x55000000 }
+        private val selPath = Path()
+
+        init {
+            setOnTouchListener { _, e ->
+                if (e.actionMasked == MotionEvent.ACTION_UP) setSelection(getOffsetForPosition(e.x, e.y).coerceIn(0, length()))
+                true
+            }
+        }
+
+        override fun onSelectionChanged(selStart: Int, selEnd: Int) {
+            super.onSelectionChanged(selStart, selEnd)
+            if (layout != null) bringPointIntoView(selEnd.coerceIn(0, length()))
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val l = layout ?: return
+            val s = selectionStart
+            val e = selectionEnd
+            if (s < 0 || e < 0) return
+            // 글줄의 위 = 기준선 - (줄 위~기준선). 세로 가운데 정렬 오프셋은 getBaseline에 들어 있다
+            val top = (baseline - (l.getLineBaseline(0) - l.getLineTop(0))).toFloat()
+            val left = compoundPaddingLeft.toFloat()
+            if (s != e) {
+                selPath.rewind()
+                l.getSelectionPath(minOf(s, e), maxOf(s, e), selPath)
+                canvas.save()
+                canvas.translate(left, top)
+                canvas.drawPath(selPath, selPaint)
+                canvas.restore()
+            }
+            val x = left + l.getPrimaryHorizontal(e.coerceIn(0, length()))
+            val w = 2 * resources.displayMetrics.density
+            canvas.drawRect(x - w / 2, top, x + w / 2, top + (l.getLineBottom(0) - l.getLineTop(0)), caretPaint)
+        }
+    }
 
     /** 키보드가 보내는 키 이벤트를 편집줄 글에 직접 적용 */
     private inner class KeyHandling(target: InputConnection) : InputConnectionWrapper(target, false) {

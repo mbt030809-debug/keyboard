@@ -125,10 +125,15 @@ class ResizeOverlayView(
     private val calSamples = HashMap<Int, MutableList<Float>>()
     private var calStep: ((String, Int, Int) -> Unit)? = null
     private var calDone: ((Map<Int, Int>) -> Unit)? = null
+    private var calMiss: ((String) -> Unit)? = null
     val calibrating: Boolean get() = calTargets.isNotEmpty()
 
     /** @return 맞출 줄이 없으면 false. [onStep]은 (누를 키, 지금까지 누른 수, 전체 수) */
-    fun startCalibration(onStep: (String, Int, Int) -> Unit, onDone: (Map<Int, Int>) -> Unit): Boolean {
+    fun startCalibration(
+        onStep: (String, Int, Int) -> Unit,
+        onDone: (Map<Int, Int>) -> Unit,
+        onMiss: (String) -> Unit = {},
+    ): Boolean {
         val rows = keyboard.hitRowsForCalibration().filter { it.first in 1..3 }
         calTargets = rows.flatMap { (i, keys) ->
             listOf(keys[keys.size / 4], keys[keys.size - 1 - keys.size / 4]).distinct().map { Triple(i, it.first, it.second) }
@@ -138,6 +143,7 @@ class ResizeOverlayView(
         calSamples.clear()
         calStep = onStep
         calDone = onDone
+        calMiss = onMiss
         onStep(calTargets[0].second, 0, calTargets.size)
         invalidate()
         return true
@@ -157,7 +163,10 @@ class ResizeOverlayView(
     private fun calibrationTap(x: Float, y: Float) {
         val r = calibrationTarget() ?: return
         // 다른 키를 잘못 누른 것은 세지 않는다 (가로는 키 반 칸, 세로는 키 한 칸까지)
-        if (x < r.left - r.width() / 2 || x > r.right + r.width() / 2 || abs(y - r.centerY()) > r.height()) return
+        if (x < r.left - r.width() / 2 || x > r.right + r.width() / 2 || abs(y - r.centerY()) > r.height()) {
+            calMiss?.invoke(calTargets[calIndex].second)
+            return
+        }
         calSamples.getOrPut(calTargets[calIndex].first) { ArrayList() } += (y - r.centerY()) / d
         calIndex++
         if (calIndex < calTargets.size) {
@@ -404,7 +413,10 @@ class ResizeOverlayView(
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         if (calibrating) {
-            if (e.actionMasked == MotionEvent.ACTION_UP) calibrationTap(e.x, e.y)
+            // 키보드는 손가락이 닿는 순간 키를 정하므로, 뗄 때가 아니라 닿을 때 위치를 잰다
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                calibrationTap(e.getX(e.actionIndex), e.getY(e.actionIndex))
+            }
             return true
         }
         val hr = hostRect()
@@ -494,8 +506,8 @@ class ResizeOverlayView(
                         startGeo.copy(spaceRowPct = startGeo.spaceRowPct + deltaPct).clamped()
                     }
                     Target.HIT_LINE -> {
-                        val first = if ((keyboard.hasSideStrip || keyboard.hasTopNumberRow) && keyboard.keyboardLayout?.moaki != true) 1 else 0
-                        when (hitLineIndex - 1 + first) {
+                        val first = keyboard.hitLineFirst
+                        when (if (first < 0) -1 else hitLineIndex - 1 + first) {
                             0 -> startGeo.copy(hit0Dp = startGeo.hit0Dp + dyDp).clamped()
                             1 -> startGeo.copy(hit1Dp = startGeo.hit1Dp + dyDp).clamped()
                             2 -> startGeo.copy(hit2Dp = startGeo.hit2Dp + dyDp).clamped()

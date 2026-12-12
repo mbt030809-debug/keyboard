@@ -313,4 +313,38 @@ class ResizePaneTest {
             }
         }
     }
+
+    @Test fun hitPageShowsOnlyTheRowsThisLayoutHasAndHighlightsTheRightLine() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs.setNumberKeysLeft(ctx, true)                                     // 숫자 왼쪽: 본판에 숫자 줄이 없다
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                goTo(a, ResizeOverlayView.Part.HIT)
+                val labels = (0 until controls(a).childCount).mapNotNull {
+                    controls(a).getChildAt(it).findViewById<android.widget.TextView?>(R.id.stepLabel)?.text?.toString()
+                }
+                assertFalse(a.getString(R.string.resize_hit0) in labels)           // 없는 숫자 줄 칸은 숨긴다
+                assertTrue(a.getString(R.string.resize_hit1) in labels)
+                press(rowOf(a, a.getString(R.string.resize_hit2)).findViewById(R.id.stepPlus))
+                assertEquals(2, overlay(a).selectedHitLine)                         // 가운데 줄 = 미리보기 2번 선
+                assertEquals(1, Prefs.geometry(a, large = false).hit2Dp)
+            }
+        }
+    }
+
+    @Test fun copyToAnotherScreenKeepsThatScreensMiddleGap() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs.setGeometry(ctx, large = true, KeyboardGeometry(gapPct = 30, heightPct = KeyboardGeometry.HEIGHT_DEFAULT + 5))
+        Prefs.setGeometry(ctx, large = false, KeyboardGeometry(gapPct = 0), landscape = true)
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                a.findViewById<View>(R.id.profileOpenPortrait).performClick()
+                val pane = a.javaClass.getDeclaredField("resizePane").apply { isAccessible = true }.get(a) as ResizePane
+                pane.copyTo(listOf(false to true))
+                val g = Prefs.geometry(a, large = false, landscape = true)
+                assertEquals(KeyboardGeometry.HEIGHT_DEFAULT + 5, g.heightPct)        // 크기는 복사
+                assertEquals(0, g.gapPct)                                           // 일반 화면 가로는 나누지 않은 채로
+            }
+        }
+    }
 }

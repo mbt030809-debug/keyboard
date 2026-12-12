@@ -206,7 +206,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         view.theme = theme
         view.invalidate()
         fnTab.theme = theme
-        endPhraseEdit(backToPanel = false)      // 편집줄도 새 색으로 다시 만든다
+        closePhraseEditSaving()      // 편집줄도 새 색으로 다시 만든다 (쓰던 문구는 저장)
         phraseBar?.let { root.removeView(it) }
         phraseBar = null
         host.removeView(panel)
@@ -450,28 +450,57 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     private val phraseBarListener = object : PhraseEditBar.Listener {
         override fun onSave(text: String) {
-            flushComposing()      // 조합 중인 마지막 글자까지 편집줄에 넣고 읽는다
-            val phrase = Phrases.clean(phraseBar?.field?.text?.toString() ?: text)
-            val list = Phrases.load(this@KeyboardService).toMutableList()
-            when {
-                phrase.isEmpty() -> {}                                      // 빈 문구는 저장하지 않는다
-                editIndex in list.indices -> list[editIndex] = phrase
-                list.size < Phrases.MAX -> list += phrase
-            }
-            Phrases.save(this@KeyboardService, list)
+            savePhraseEdit(text)
             endPhraseEdit(backToPanel = true)
         }
 
         override fun onDelete() {
             val list = Phrases.load(this@KeyboardService).toMutableList()
-            if (editIndex in list.indices) {
-                list.removeAt(editIndex)
+            val index = editIndex
+            val removed = list.getOrNull(index)
+            if (removed != null) {
+                list.removeAt(index)
                 Phrases.save(this@KeyboardService, list)
             }
             endPhraseEdit(backToPanel = true)
+            // 잘못 눌렀을 때를 위해 잠깐 되돌리기를 보여준다
+            if (removed != null) quickPanel.showUndo(removed) { restorePhrase(index, removed) }
         }
 
         override fun onCancel() = endPhraseEdit(backToPanel = true)
+    }
+
+    /** 편집줄의 글을 저장한다 (조합 중인 마지막 글자까지). 빈 글은 저장하지 않는다 */
+    private fun savePhraseEdit(fallback: String = "") {
+        if (editConnection == null) return
+        flushComposing()      // 조합 중인 마지막 글자까지 편집줄에 넣고 읽는다
+        val phrase = Phrases.clean(phraseBar?.field?.text?.toString() ?: fallback)
+        val list = Phrases.load(this).toMutableList()
+        when {
+            phrase.isEmpty() -> return                                  // 빈 문구는 저장하지 않는다
+            editIndex in list.indices -> {
+                if (list[editIndex] == phrase) return
+                list[editIndex] = phrase
+            }
+            list.size < Phrases.MAX -> list += phrase
+            else -> return
+        }
+        Phrases.save(this, list)
+    }
+
+    /** 키보드가 내려가거나 입력창이 바뀌어 편집줄을 닫을 때: 쓰던 문구를 잃지 않게 저장하고 닫는다 */
+    private fun closePhraseEditSaving() {
+        savePhraseEdit()
+        endPhraseEdit(backToPanel = false)
+    }
+
+    /** 지운 문구를 원래 자리에 되돌린다 */
+    private fun restorePhrase(index: Int, text: String) {
+        val list = Phrases.load(this).toMutableList()
+        if (list.size >= Phrases.MAX) return
+        list.add(index.coerceIn(0, list.size), text)
+        Phrases.save(this, list)
+        if (quickPanel.visibility == View.VISIBLE) showQuickPanel(QuickPanel.TAB_PHRASES, editing = true)
     }
 
     /** 패널에서 고를 상용문구([index], -1 = 새 문구)를 키보드 위 편집줄에서 고친다 */
@@ -504,7 +533,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     override fun onStartInputView(info: EditorInfo, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        endPhraseEdit(backToPanel = false)      // 다른 입력창으로 넘어가면 편집은 저장하지 않고 닫는다
+        closePhraseEditSaving()      // 다른 입력창으로 넘어가면 쓰던 문구는 저장하고 편집을 닫는다
         if (!restarting) deletions.clear()
         // 이전 조합이 입력창에 남아 있으면 확정만 하고 비운다 (남겨 두면 다음 자모가 그 글자를 덮어쓴다)
         if (composer.isComposing) currentInputConnection?.finishComposingText()
@@ -535,7 +564,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
 
     /** 키보드만 내려가도(입력칸은 그대로) 음성인식을 끝낸다: 안 보이는 채로 마이크가 계속 듣지 않게 */
     override fun onFinishInputView(finishingInput: Boolean) {
-        endPhraseEdit(backToPanel = false)      // 키보드가 내려가면 편집은 저장하지 않고 닫는다
+        closePhraseEditSaving()      // 키보드가 내려가도 쓰던 문구는 저장하고 편집을 닫는다
         abortVoice()
         flushComposing()      // 키보드를 내리면 조합 중인 글자를 확정 (다시 올렸을 때 덮어쓰지 않게)
         super.onFinishInputView(finishingInput)

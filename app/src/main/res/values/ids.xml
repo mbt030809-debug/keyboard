@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="radioNumberPos" type="id" />
+    <item name="phraseUndo" type="id" />
     <item name="radioNumberLeft" type="id" />
     <item name="radioNumberTop" type="id" />
     <item name="switchFnTab" type="id" />

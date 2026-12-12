@@ -156,6 +156,11 @@ class ResizePane(
         }
         // 터치 인식 경계는 미리보기에 안 보여서 칩으로 고른다
         root.findViewById<Chip>(R.id.hitChip).setOnClickListener {
+            if (overlay.calibrating) {   // 자동 맞추기 중이면 그만두기만 한다 (값은 그대로)
+                showPart(ResizeOverlayView.Part.HIT)
+                root.findViewById<TextView>(R.id.resizeHint).text = "자동 맞추기를 그만뒀어요. 값은 그대로예요"
+                return@setOnClickListener
+            }
             overlay.select(if (overlay.part == ResizeOverlayView.Part.HIT) null else ResizeOverlayView.Part.HIT)
         }
 
@@ -272,7 +277,9 @@ class ResizePane(
     internal fun copyTo(targets: List<Pair<Boolean, Boolean>>) {
         refresh()
         targets.forEach { (l, la) ->
-            Prefs.setGeometry(context, l, geometry, la)
+            // 가운데 틈은 화면마다 뜻이 달라(일반 화면 가로는 0이면 안 나눔) 큰 화면끼리만 복사한다
+            val gap = if (l && large) geometry.gapPct else Prefs.geometry(context, l, la).gapPct
+            Prefs.setGeometry(context, l, geometry.copy(gapPct = gap), la)
             listOf(false, true).forEach { en ->
                 Prefs.setNubOffset(context, en, l, la,
                     Prefs.nubOffsetX(context, en, large, landscape), Prefs.nubOffsetY(context, en, large, landscape))
@@ -491,29 +498,34 @@ class ResizePane(
         root.findViewById<ViewGroup>(R.id.pageControls).addView(
             auto, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
         )
-        addLinkedStepper(context.getString(R.string.resize_hit0), ResizeOverlayView.Target.HIT_LINE,
-            { geometry = geometry.hit0By(it) }, { signedDp(geometry.hit0Dp) },
-            { geometry.hit0Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit0Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1,
-            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit0Dp })
-        addLinkedStepper(context.getString(R.string.resize_hit1), ResizeOverlayView.Target.HIT_LINE,
-            { geometry = geometry.hit1By(it) }, { signedDp(geometry.hit1Dp) },
-            { geometry.hit1Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit1Dp < KeyboardGeometry.HIT_MAX }, hitLine = 1,
-            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit1Dp })
-        addLinkedStepper(context.getString(R.string.resize_hit2), ResizeOverlayView.Target.HIT_LINE,
-            { geometry = geometry.hit2By(it) }, { signedDp(geometry.hit2Dp) },
-            { geometry.hit2Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit2Dp < KeyboardGeometry.HIT_MAX }, hitLine = 2,
-            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit2Dp })
-        addLinkedStepper(context.getString(R.string.resize_hit3), ResizeOverlayView.Target.HIT_LINE,
-            { geometry = geometry.hit3By(it) }, { signedDp(geometry.hit3Dp) },
-            { geometry.hit3Dp > KeyboardGeometry.HIT_MIN }, { geometry.hit3Dp < KeyboardGeometry.HIT_MAX }, hitLine = 3,
-            range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = { geometry.hit3Dp })
+        // 경계 번호 k(0=숫자 줄)를 미리보기의 선 번호로 바꾼다. 이 자판에 없는 줄(예: 숫자 왼쪽 자판의 숫자 줄)은 숨긴다
+        val first = keyboard.hitLineFirst
+        if (first < 0) {
+            auto.visibility = View.GONE
+            addNote("이 자판은 줄 인식 경계를 옮기지 않아요")
+            return
+        }
+        val ys = keyboard.hitZoneYs()
+        val lastLine = if (ys.size > 1) minOf(4, ys.size - 1) else 4
+        fun hitRow(k: Int, label: Int, get: () -> Int, change: (Int) -> Unit) {
+            val line = k + 1 - first
+            if (line !in 1..lastLine) return
+            addLinkedStepper(context.getString(label), ResizeOverlayView.Target.HIT_LINE,
+                change, { signedDp(get()) },
+                { get() > KeyboardGeometry.HIT_MIN }, { get() < KeyboardGeometry.HIT_MAX }, hitLine = line,
+                range = KeyboardGeometry.HIT_MIN..KeyboardGeometry.HIT_MAX, current = get)
+        }
+        hitRow(0, R.string.resize_hit0, { geometry.hit0Dp }) { geometry = geometry.hit0By(it) }
+        hitRow(1, R.string.resize_hit1, { geometry.hit1Dp }) { geometry = geometry.hit1By(it) }
+        hitRow(2, R.string.resize_hit2, { geometry.hit2Dp }) { geometry = geometry.hit2By(it) }
+        hitRow(3, R.string.resize_hit3, { geometry.hit3Dp }) { geometry = geometry.hit3By(it) }
     }
 
     /** 미리보기에서 표시한 키를 차례로 눌러 줄마다 인식 경계를 맞춘다 (되돌리기로 취소 가능) */
     private fun startHitCalibration() {
         val hint = root.findViewById<TextView>(R.id.resizeHint)
         val started = overlay.startCalibration(
-            onStep = { label, done, total -> hint.text = "표시된 '$label' 키를 평소처럼 눌러요 (${done + 1}/$total)" },
+            onStep = { label, done, total -> hint.text = "표시된 '$label' 키를 평소처럼 눌러요 (${done + 1}/$total) · 그만두려면 '터치 인식' 칩" },
             onDone = { r ->
                 geometry = geometry.copy(
                     hit1Dp = r[1] ?: geometry.hit1Dp, hit2Dp = r[2] ?: geometry.hit2Dp, hit3Dp = r[3] ?: geometry.hit3Dp,
@@ -521,6 +533,7 @@ class ResizePane(
                 showPart(ResizeOverlayView.Part.HIT)
                 hint.text = "잰 값으로 맞췄어요. 되돌리기로 돌릴 수 있어요"
             },
+            onMiss = { label -> hint.text = "조금 빗나갔어요. 빛나는 '$label' 키를 눌러요" },
         )
         if (!started) hint.text = "이 자판은 자동으로 맞출 줄이 없어요"
     }

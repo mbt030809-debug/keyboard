@@ -59,6 +59,12 @@ class QuickPanel(
     var editing = false
         private set
 
+    /** 방금 지운 문구와 되돌리기 동작 (잠깐만 보인다) */
+    private var undoText: String? = null
+    private var undoAction: (() -> Unit)? = null
+    private val undoHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val hideUndo = Runnable { clearUndo(); if (tab == TAB_PHRASES) render() }
+
     private val container = LinearLayout(context).apply {
         orientation = VERTICAL
         setPadding(dp(10), dp(6), dp(10), dp(8))
@@ -101,6 +107,7 @@ class QuickPanel(
         this.phrases = phrases
         this.clips = clips
         this.editing = editing
+        clearUndo()
         select(if (startTab == TAB_CLIPS) TAB_CLIPS else TAB_PHRASES, notify = false)
     }
 
@@ -108,6 +115,21 @@ class QuickPanel(
     fun setClips(clips: List<String>) {
         this.clips = clips
         if (tab == TAB_CLIPS) render()
+    }
+
+    /** 문구를 지운 뒤 잠깐 "되돌리기"를 보여준다 ([UNDO_MS] 뒤 사라짐) */
+    fun showUndo(text: String, undo: () -> Unit) {
+        undoText = text
+        undoAction = undo
+        undoHandler.removeCallbacks(hideUndo)
+        undoHandler.postDelayed(hideUndo, UNDO_MS)
+        if (tab == TAB_PHRASES) render()
+    }
+
+    private fun clearUndo() {
+        undoText = null
+        undoAction = null
+        undoHandler.removeCallbacks(hideUndo)
     }
 
     private fun select(t: Int, notify: Boolean) {
@@ -137,6 +159,25 @@ class QuickPanel(
             }
             addGrid(phrases.map { phraseCell(it) })
             return
+        }
+        undoText?.let { removed ->
+            val shown = if (removed.length > 12) removed.take(12) + "…" else removed
+            container.addView(
+                TextView(context).apply {
+                    id = com.mbt.keyboard.R.id.phraseUndo
+                    text = "“$shown” 지웠어요 · 되돌리기"
+                    textSize = 13f
+                    gravity = Gravity.CENTER_VERTICAL
+                    setTextColor(theme.accent)
+                    setPadding(dp(8), dp(4), dp(8), dp(4))
+                    setOnClickListener {
+                        val act = undoAction
+                        clearUndo()
+                        act?.invoke()
+                    }
+                },
+                LayoutParams(LayoutParams.MATCH_PARENT, dp(36)),
+            )
         }
         val cells = phrases.mapIndexed { i, text ->
             phraseCell(text).apply {
@@ -262,5 +303,7 @@ class QuickPanel(
         const val TAB_CLIPS = 1
         private const val COLUMNS = 3
         private const val CELL_MIN_HEIGHT_DP = 52
+        /** 문구를 지운 뒤 되돌리기가 보이는 시간 */
+        const val UNDO_MS = 5000L
     }
 }
