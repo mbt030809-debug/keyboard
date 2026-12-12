@@ -136,7 +136,6 @@ class ResizePane(
                 Prefs.setSplitOnLargeScreen(context, on)
                 refresh()
             },
-            onFlipNumberPos = { flipNumberPos() },
         )
         previewContainer.addView(
             overlay, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
@@ -235,7 +234,6 @@ class ResizePane(
                 ResizeOverlayView.Part.SPLIT -> g.copy(gapPct = d.gapPct)
                 ResizeOverlayView.Part.HIT -> g.copy(hit0Dp = d.hit0Dp, hit1Dp = d.hit1Dp, hit2Dp = d.hit2Dp, hit3Dp = d.hit3Dp)
                 ResizeOverlayView.Part.NUB -> { setNub(0, 0); g }
-                ResizeOverlayView.Part.NUMPOS -> g
             }
         }
         refresh()
@@ -321,7 +319,7 @@ class ResizePane(
             null -> addNote(when (mode) {
                 ResizeOverlayView.Mode.SIZE -> "키보드 가로·높이, 숫자, 스페이스 줄 크기를 고쳐요."
                 ResizeOverlayView.Mode.MARGIN -> "바깥 여백 네 방향, 키 사이 간격, 가운데 틈(자판 나누기)을 고쳐요."
-                ResizeOverlayView.Mode.SIDE -> "숫자 위치, 보조탭 위치·크기, 빨콩을 고쳐요. 숫자 말풍선은 누를 때마다 위와 왼쪽이 바뀌어요."
+                ResizeOverlayView.Mode.SIDE -> "보조탭 크기·위치·여백, 빨콩을 고쳐요. 보조탭 켜기와 숫자 위치는 크기에서 바꿔요."
             } + " 말풍선과 같은 색으로 칠해진 곳을 누르고 그대로 끌면 돼요. 천천히 끌면 1/4만 움직여요.")
             ResizeOverlayView.Part.FRAME -> addNote("키보드를 누르고 좌우로 끌면 가로, 위아래로 끌면 높이가 바뀌어요.")
             ResizeOverlayView.Part.NUM -> {
@@ -344,7 +342,6 @@ class ResizePane(
                 addSplitSwitch(R.id.switchSplitDup, R.string.split_dup_switch, Prefs.splitDuplicateKeys(context)) { Prefs.setSplitDuplicateKeys(context, it) }
                 addNote("가운데를 누르고 바깥으로 벌리면 자판이 나뉘고, 끝까지 좁히면 다시 합쳐져요.")
             }
-            ResizeOverlayView.Part.NUMPOS -> addNote("숫자 말풍선을 누를 때마다 위와 왼쪽이 바뀌어요.")
             ResizeOverlayView.Part.TAB -> buildTab()
             ResizeOverlayView.Part.NUB -> buildNub()
             ResizeOverlayView.Part.HIT -> buildHit()
@@ -353,8 +350,8 @@ class ResizePane(
     }
 
     private fun buildTab() {
-        addSplitSwitch(R.id.switchFnTab, R.string.fn_tab_switch, Prefs.fnTabEnabled(context)) { Prefs.setFnTabEnabled(context, it) }
-        if (!Prefs.fnTabEnabled(context)) return
+        // 켜고 끄기는 크기 모드의 빠른 버튼에서만
+        if (!Prefs.fnTabEnabled(context)) return addNote("보조탭이 꺼져 있어요. 크기에서 켤 수 있어요.")
         addNote("보조탭 가운데를 끌면 위치가 옮겨지고, 오른쪽 손잡이는 폭, 위 손잡이는 높이를 바꿔요.")
         // 쓰이지만 끌어서 바꿀 곳이 없는 보조탭 바탕 폭 (탭 여백)
         addStepper(R.string.resize_tab_pad, { geometry = geometry.copy(fnTabPadDp = geometry.fnTabPadDp + it).clamped() }, { "${geometry.fnTabPadDp}dp" },

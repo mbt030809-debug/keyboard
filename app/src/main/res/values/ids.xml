@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="phraseUndo" type="id" />
-    <item name="switchFnTab" type="id" />
     <item name="switchSplitDup" type="id" />
     <item name="hitAutoButton" type="id" />
 </resources>

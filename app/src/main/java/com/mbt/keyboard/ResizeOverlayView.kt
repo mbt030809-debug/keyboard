@@ -45,8 +45,6 @@ class ResizeOverlayView(
     /** 펼친 화면인가: 나누기를 스위치 값(켜기/끄기)으로 저장한다 */
     private val isLargeScreen: () -> Boolean = { false },
     private val setLargeSplit: (Boolean) -> Unit = {},
-    /** 숫자 위치 위↔왼쪽 */
-    private val onFlipNumberPos: () -> Unit = {},
 ) : View(context) {
 
     enum class Target {
@@ -56,14 +54,14 @@ class ResizeOverlayView(
         TAB_MOVE, TAB_WIDTH, TAB_HEIGHT,
         NUM_WIDTH, SPACE_HEIGHT,
         HIT_LINE, NUB_MOVE,
-        KEY_GAP, NUM_POS,
+        KEY_GAP,
     }
 
     /** 모드 칩: 크기 / 여백 / 보조키 */
     enum class Mode { SIZE, MARGIN, SIDE }
 
     /** 미리보기에서 누를 수 있는 부위. HIT(터치 인식)는 보이지 않아서 위쪽 칩으로 고른다 */
-    enum class Part { FRAME, KEYS, NUM, SPACE, TAB, NUB, SPLIT, HIT, PAD, NUMPOS }
+    enum class Part { FRAME, KEYS, NUM, SPACE, TAB, NUB, SPLIT, HIT, PAD }
 
     var mode: Mode = Mode.SIZE
         set(v) {
@@ -305,7 +303,6 @@ class ResizeOverlayView(
                 splitRect(kr, sy)?.let { m[Part.SPLIT] = it }
             }
             Mode.SIDE -> {
-                strip?.let { m[Part.NUMPOS] = it }
                 tab?.let { m[Part.TAB] = it }
                 nubCenter()?.let { c ->
                     val r = NUB_R_DP * d
@@ -329,7 +326,7 @@ class ResizeOverlayView(
     private fun partsOf(m: Mode): List<Part> = when (m) {
         Mode.SIZE -> listOf(Part.FRAME, Part.NUM, Part.SPACE)
         Mode.MARGIN -> if (canSplit()) listOf(Part.PAD, Part.KEYS, Part.SPLIT) else listOf(Part.PAD, Part.KEYS)
-        Mode.SIDE -> listOf(Part.NUMPOS, Part.TAB, Part.NUB)
+        Mode.SIDE -> listOf(Part.TAB, Part.NUB)
     }
 
     private fun sgn(v: Int) = if (v > 0) "+$v" else "$v"
@@ -350,8 +347,7 @@ class ResizeOverlayView(
                 else "위${g.padTopDp} 아래${g.padBottomDp} 좌${g.padLeftDp} 우${g.padRightDp}"
             Part.KEYS -> "키 간격" to if (g.keyGapDp == g.rowGapDp) "${g.keyGapDp}dp" else "가로${g.keyGapDp} 세로${g.rowGapDp}"
             Part.SPLIT -> "가운데" to if (splitOn()) "틈 ${dp(kr.width() * keyboard.splitGapFraction)}dp" else "합침"
-            Part.NUMPOS -> "숫자" to if (keyboard.numberLeft) "왼쪽 ⇄" else "위 ⇄"
-            Part.TAB -> "보조탭" to if (tabShown()) "${dp(fnTab.width.toFloat())}×${dp(fnTab.height.toFloat())}dp · 위치 ${sgn(g.fnTabXdp)},${sgn(g.fnTabYdp)}" else "꺼짐"
+            Part.TAB -> if (tabShown()) "보조탭" to "${dp(fnTab.width.toFloat())}×${dp(fnTab.height.toFloat())}dp · 위치 ${sgn(g.fnTabXdp)},${sgn(g.fnTabYdp)}" else null   // 켜고 끄기는 크기 모드
             Part.NUB -> "빨콩" to (getNubOffset().let { if (nubCenter() != null) "${sgn(it[0])}, ${sgn(it[1])}dp" else "꺼짐" })
             Part.HIT -> null
         }
@@ -367,7 +363,6 @@ class ResizeOverlayView(
             Part.PAD -> hr.left + hr.width() * 0.5f to hr.top
             Part.TAB -> if (r != null) r.centerX() to r.top else hr.left + hr.width() * 0.3f to hr.top
             Part.NUB -> if (r != null) r.centerX() to r.top else hr.left + hr.width() * 0.7f to hr.top
-            Part.NUMPOS -> if (r != null) r.centerX() to r.top else hr.left + hr.width() * 0.62f to hr.top
             else -> if (r != null) r.centerX() to r.top else hr.centerX() to hr.top
         }
     }
@@ -406,7 +401,6 @@ class ResizeOverlayView(
             Mode.SIDE -> {
                 nubCenter()?.let { c -> if (hypot(x - c.x, y - c.y) <= NUB_HIT_DP * d) return Part.NUB }
                 z[Part.TAB]?.let { if (RectF(it).apply { inset(-8 * d, -8 * d) }.contains(x, y)) return Part.TAB }
-                z[Part.NUMPOS]?.let { if (it.contains(x, y)) return Part.NUMPOS }
             }
             Mode.SIZE -> {
                 z[Part.NUM]?.let { if (RectF(it).apply { inset(-6 * d, -6 * d) }.contains(x, y)) return Part.NUM }
@@ -427,7 +421,7 @@ class ResizeOverlayView(
     private fun modeOf(p: Part): Mode? = when (p) {
         Part.FRAME, Part.NUM, Part.SPACE -> Mode.SIZE
         Part.PAD, Part.KEYS, Part.SPLIT -> Mode.MARGIN
-        Part.NUMPOS, Part.TAB, Part.NUB -> Mode.SIDE
+        Part.TAB, Part.NUB -> Mode.SIDE
         Part.HIT -> null
     }
 
@@ -440,7 +434,6 @@ class ResizeOverlayView(
             Part.SPACE -> Target.SPACE_HEIGHT
             Part.KEYS -> Target.KEY_GAP
             Part.SPLIT -> Target.KB_GAP
-            Part.NUMPOS -> Target.NUM_POS
             Part.NUB -> if (nubCenter() != null) Target.NUB_MOVE else Target.NONE
             Part.PAD -> {
                 val dist = listOf(x - hr.left, y - hr.top, hr.right - x, hr.bottom - y)
@@ -481,7 +474,6 @@ class ResizeOverlayView(
             }
             Mode.SIDE -> {
                 canvas.save()
-                z[Part.NUMPOS]?.let { canvas.clipOutRect(it) }
                 z[Part.NUB]?.let { canvas.clipOutRect(it) }
                 canvas.drawRect(hr, scrimPaint)
                 canvas.restore()
@@ -635,8 +627,7 @@ class ResizeOverlayView(
                     val ddx = e.rawX - downRawX
                     val ddy = e.rawY - downRawY
                     if (hypot(ddx, ddy) < SLOP_DP * d) return true
-                    // 숫자 위치는 누르기만 (끌면 아무 일 없음)
-                    if (dragTarget == Target.NONE || dragTarget == Target.NUM_POS) return true
+                    if (dragTarget == Target.NONE) return true
                     moved = true
                     if (part != downPart) select(downPart)
                     selectedTarget = dragTarget
@@ -671,13 +662,9 @@ class ResizeOverlayView(
             MotionEvent.ACTION_UP -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (!moved) {
-                    // 누르기만 했다: 숫자는 위↔왼쪽, 부위는 고르거나(같은 부위면 해제), 빈 곳이면 다시 빛나게
+                    // 누르기만 했다: 부위는 고르거나(같은 부위면 해제), 빈 곳이면 다시 빛나게
                     when (downPart) {
                         null -> if (part != null) select(null) else glow()
-                        Part.NUMPOS -> {
-                            onFlipNumberPos()
-                            if (part != null) select(null)
-                        }
                         else -> select(if (part == downPart) null else downPart)
                     }
                 }

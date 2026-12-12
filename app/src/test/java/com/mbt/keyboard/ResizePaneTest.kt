@@ -166,6 +166,24 @@ class ResizePaneTest {
         assertTrue(DragGain.of(0.3f) < DragGain.of(0.6f))
     }
 
+    @Test fun sideModeOnlySizesTheTabAndLeavesOnOffAndNumberPositionToSize() {
+        val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        Prefs.setNumberKeysLeft(ctx, true)
+        Prefs.setFnTabEnabled(ctx, false)
+        ActivityScenario.launch(SettingsActivity::class.java).use { sc ->
+            sc.onActivity { a ->
+                a.findViewById<View>(R.id.modeSide).performClick()
+                goTo(a, ResizeOverlayView.Part.TAB)
+                val switches = (0 until controls(a).childCount).map { controls(a).getChildAt(it) }
+                    .filterIsInstance<android.widget.CompoundButton>()
+                assertTrue(switches.isEmpty())
+                assertFalse(Prefs.fnTabEnabled(a))
+                assertTrue(Prefs.numberKeysLeft(a))
+                assertEquals(View.GONE, a.findViewById<View>(R.id.quickRow).visibility)
+            }
+        }
+    }
+
     @Test fun tabPartShowsTabBackgroundWidth() {
         val ctx = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
         Prefs.setNumberKeysLeft(ctx, true)
