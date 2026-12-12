@@ -161,7 +161,7 @@ class QuickPanelTest {
         assertEquals(1, undone)
         assertEquals(null, panel.findViewById<TextView?>(com.mbt.keyboard.R.id.phraseUndo))
         panel.showUndo("또 지운 문구") { undone++ }
-        org.robolectric.shadows.ShadowLooper.idleMainLooper(QuickPanel.UNDO_MS + 100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(QuickPanel.UNDO_MS + 100))
         assertEquals(null, panel.findViewById<TextView?>(com.mbt.keyboard.R.id.phraseUndo))     // 잠시 뒤 사라진다
         assertEquals(1, undone)
     }

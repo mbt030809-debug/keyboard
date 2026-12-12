@@ -91,7 +91,7 @@ class ResizePaneTest {
                 assertEquals(listOf(a.getString(R.string.resize_space_row)), labels(a))
                 goTo(a, ResizeOverlayView.Part.HIT)
                 assertTrue(a.findViewById<com.google.android.material.chip.Chip>(R.id.hitChip).isChecked)
-                assertEquals(4, labels(a).size)
+                assertEquals(3, labels(a).size)                                  // 본판에 숫자 줄이 없으면 그 칸은 숨긴다
                 goTo(a, null)
                 assertTrue(labels(a).isEmpty())
             }
@@ -327,7 +327,7 @@ class ResizePaneTest {
                 assertTrue(a.getString(R.string.resize_hit1) in labels)
                 press(rowOf(a, a.getString(R.string.resize_hit2)).findViewById(R.id.stepPlus))
                 assertEquals(2, overlay(a).selectedHitLine)                         // 가운데 줄 = 미리보기 2번 선
-                assertEquals(1, Prefs.geometry(a, large = false).hit2Dp)
+                assertEquals(KeyboardGeometry.HIT_DEFAULT + 1, Prefs.geometry(a, large = false).hit2Dp)
             }
         }
     }
