@@ -176,26 +176,8 @@ class SettingsActivity : AppCompatActivity() {
         valueKeyGlass.text = strengthText(Prefs.keyGlassStrengthPercent(this))
         sliderKeyGlass.addOnChangeListener { _, value, fromUser ->
             valueKeyGlass.text = strengthText(value.toInt())
-            if (fromUser) Prefs.setKeyGlassStrengthPercent(this, value.toInt())
+            if (fromUser) { Prefs.setKeyGlassStrengthPercent(this, value.toInt()); Prefs.setBgGlassStrengthPercent(this, value.toInt()) }
         }
-
-        val sliderBgGlass = findViewById<Slider>(R.id.sliderBgGlass)
-        val valueBgGlass = findViewById<TextView>(R.id.valueBgGlass)
-        sliderBgGlass.value = Prefs.bgGlassStrengthPercent(this).toFloat()
-        valueBgGlass.text = strengthText(Prefs.bgGlassStrengthPercent(this))
-        sliderBgGlass.addOnChangeListener { _, value, fromUser ->
-            valueBgGlass.text = strengthText(value.toInt())
-            if (fromUser) Prefs.setBgGlassStrengthPercent(this, value.toInt())
-        }
-
-        fun bindRefract(sliderId: Int, valueId: Int, get: () -> Int, set: (Int) -> Unit, fmt: (Int) -> String) {
-            val sl = findViewById<Slider>(sliderId); val tv = findViewById<TextView>(valueId)
-            sl.value = get().toFloat(); tv.text = fmt(get())
-            sl.addOnChangeListener { _, value, fromUser -> tv.text = fmt(value.toInt()); if (fromUser) set(value.toInt()) }
-        }
-        bindRefract(R.id.sliderRefract, R.id.valueRefract, { Prefs.refractGainPercent(this) }, { Prefs.setRefractGainPercent(this, it) }) { "${it / 100f}배" }
-        bindRefract(R.id.sliderRefractBand, R.id.valueRefractBand, { Prefs.refractBandDp(this) }, { Prefs.setRefractBandDp(this, it) }) { "${it}dp" }
-        bindRefract(R.id.sliderRefractCa, R.id.valueRefractCa, { Prefs.refractCaDp(this) }, { Prefs.setRefractCaDp(this, it) }) { "${it}dp" }
 
         val sliderLeftNumDark = findViewById<Slider>(R.id.sliderLeftNumberDark)
         val valueLeftNumDark = findViewById<TextView>(R.id.valueLeftNumberDark)
@@ -208,15 +190,15 @@ class SettingsActivity : AppCompatActivity() {
 
         val glassChips = findViewById<com.google.android.material.chip.ChipGroup>(R.id.glassTypeChips)
         // 순서 = 저장 값 (0 맑은 유리 … 4 무광, 5 없음)
-        val glassChipIds = listOf(R.id.chipGlassNormal, R.id.chipGlassBlur, R.id.chipGlassReed, R.id.chipGlass3d, R.id.chipGlassMatte, R.id.chipGlassNone)
+        val glassChipIds = mapOf(Prefs.GLASS_BLUR to R.id.chipGlassBlur, Prefs.GLASS_3D to R.id.chipGlass3d, Prefs.GLASS_NONE to R.id.chipGlassNone)
         val groupStrength = findViewById<View>(R.id.groupGlassStrength)
         fun showStrength() { groupStrength.visibility = if (Prefs.glassType(this) == Prefs.GLASS_NONE) View.GONE else View.VISIBLE }
-        glassChips.check(glassChipIds[Prefs.glassType(this)])
+        glassChips.check(glassChipIds[Prefs.glassType(this)] ?: R.id.chipGlassBlur)
         showStrength()
         glassChips.setOnCheckedStateChangeListener { _, checkedIds ->
             val checked = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
-            val idx = glassChipIds.indexOf(checked)
-            if (idx >= 0) { Prefs.setGlassType(this, idx); showStrength() }
+            val type = glassChipIds.entries.firstOrNull { it.value == checked }?.key
+            if (type != null) { Prefs.setGlassType(this, type); showStrength() }
         }
         
         

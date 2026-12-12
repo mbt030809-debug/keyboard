@@ -1055,12 +1055,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         set(v) { if (field != v) { field = v; invalidate() } }
     var bgGlassStrength: Float = 0.85f
         set(v) { if (field != v) { field = v; invalidate() } }
-    var refractGain: Float = 1.28f
-        set(v) { if (field != v) { field = v; invalidate() } }
-    var refractBandDp: Float = 8f
-        set(v) { if (field != v) { field = v; invalidate() } }
-    var refractCaDp: Float = 2f
-        set(v) { if (field != v) { field = v; invalidate() } }
     val effectiveGlassType: Int get() = effGlass
     private val effGlass: Int get() = if (glassType >= 0) glassType else if (theme.frost) 1 else 0
     private val glassNone get() = glassType == com.mbt.keyboard.settings.Prefs.GLASS_NONE
@@ -1474,9 +1468,9 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private fun drawEdgeRefraction(canvas: Canvas, r: RectF, radius: Float, strength: Float, tabShiftX: Float, tabShiftY: Float) {
         val bmp = frostBlur ?: return
         if (strength <= 0.01f || r.width() < 16f * density || r.height() < 16f * density) return
-        val gain = refractGain
-        val band = refractBandDp * density
-        val shift = refractCaDp * density
+        val gain = 1.28f
+        val band = 8f * density
+        val shift = 2f * density
         if (band < 1f) return
         val cx = r.centerX(); val cy = r.centerY()
         val bx = cx + tabShiftX; val by = cy + frostExtraTopPx() + tabShiftY

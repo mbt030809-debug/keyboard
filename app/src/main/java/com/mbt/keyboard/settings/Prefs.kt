@@ -421,9 +421,6 @@ fun setBgRadiusDp(context: Context, dp: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putInt(KEY_BG_RADIUS_DP, dp.coerceIn(KEY_RADIUS_MIN, KEY_RADIUS_MAX)).apply()
 const val KEY_BG_GLASS_STRENGTH = "bg_glass_strength_pct"
-const val KEY_REFRACT_GAIN = "refract_gain_pct"
-const val KEY_REFRACT_BAND = "refract_band_dp"
-const val KEY_REFRACT_CA = "refract_ca_dp"
 
 fun textColor(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_TEXT_COLOR, 0)
@@ -435,6 +432,7 @@ fun setTextColor(context: Context, color: Int) =
 fun glassType(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_GLASS_TYPE, GLASS_BLUR)
     .coerceIn(GLASS_NORMAL, GLASS_NONE)
+    .let { if (it == GLASS_NORMAL || it == GLASS_REED || it == GLASS_MATTE) GLASS_BLUR else it }   // 옛 종류는 맑은 유리로 통합
 
     fun setGlassType(context: Context, type: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
@@ -448,18 +446,6 @@ fun setKeyGlassStrengthPercent(context: Context, pct: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
     .putInt(KEY_KEY_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
     
-fun refractGainPercent(context: Context): Int =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_GAIN, 128).coerceIn(100, 160)
-fun setRefractGainPercent(context: Context, v: Int) =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_GAIN, v.coerceIn(100, 160)).apply()
-fun refractBandDp(context: Context): Int =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_BAND, 8).coerceIn(0, 16)
-fun setRefractBandDp(context: Context, v: Int) =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_BAND, v.coerceIn(0, 16)).apply()
-fun refractCaDp(context: Context): Int =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_REFRACT_CA, 2).coerceIn(0, 4)
-fun setRefractCaDp(context: Context, v: Int) =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putInt(KEY_REFRACT_CA, v.coerceIn(0, 4)).apply()
 
 fun bgGlassStrengthPercent(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_BG_GLASS_STRENGTH, 65)

@@ -1114,26 +1114,14 @@
                                 android:layout_height="wrap_content"
                                 android:text="없음" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipGlassNormal"
-                                style="@style/Widget.Mbt.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="맑은 유리" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipGlassBlur"
                                 style="@style/Widget.Mbt.Chip"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="블러" />
+                                android:text="맑은 유리" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipGlassReed"
-                                style="@style/Widget.Mbt.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="리드글래스" />
 
                             <com.google.android.material.chip.Chip
                                 android:id="@+id/chipGlass3d"
@@ -1142,12 +1130,6 @@
                                 android:layout_height="wrap_content"
                                 android:text="3D" />
 
-                            <com.google.android.material.chip.Chip
-                                android:id="@+id/chipGlassMatte"
-                                style="@style/Widget.Mbt.Chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="무광" />
                         </com.google.android.material.chip.ChipGroup>
 
                         <LinearLayout
@@ -1168,7 +1150,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="키 효과 강도" />
+                                android:text="유리 강도" />
 
                             <TextView
                                 android:id="@+id/valueKeyGlass"
@@ -1185,121 +1167,6 @@
                             android:valueFrom="0"
                             android:valueTo="100" />
 
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                style="@style/Widget.Mbt.RowLabel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="배경 효과 강도" />
-
-                            <TextView
-                                android:id="@+id/valueBgGlass"
-                                style="@style/Widget.Mbt.KeycapValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderBgGlass"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="5"
-                            android:valueFrom="0"
-                            android:valueTo="100" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                style="@style/Widget.Mbt.RowLabel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="3D 키 굴절 확대 배율" />
-
-                            <TextView
-                                android:id="@+id/valueRefract"
-                                style="@style/Widget.Mbt.KeycapValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderRefract"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="2"
-                            android:valueFrom="100"
-                            android:valueTo="160" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                style="@style/Widget.Mbt.RowLabel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="3D 키 굴절 띠 두께" />
-
-                            <TextView
-                                android:id="@+id/valueRefractBand"
-                                style="@style/Widget.Mbt.KeycapValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderRefractBand"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="1"
-                            android:valueFrom="0"
-                            android:valueTo="16" />
-
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-
-                            <TextView
-                                style="@style/Widget.Mbt.RowLabel"
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="3D 키 굴절 색수차" />
-
-                            <TextView
-                                android:id="@+id/valueRefractCa"
-                                style="@style/Widget.Mbt.KeycapValue"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content" />
-                        </LinearLayout>
-
-                        <com.google.android.material.slider.Slider
-                            android:id="@+id/sliderRefractCa"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:stepSize="1"
-                            android:valueFrom="0"
-                            android:valueTo="4" />
 
                         <TextView
                             style="@style/Widget.Mbt.CardDesc"
