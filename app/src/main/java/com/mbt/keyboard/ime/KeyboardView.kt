@@ -1839,10 +1839,10 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 drawPlainPlate(canvas, w, h, rPlate)
                 canvas.restore()
                 // 키 영역 바깥(여백·테두리)에만 배경 유리효과를 그린다
-                canvas.save()
+                val sc = canvas.save()
                 canvas.clipOutPath(keysClipPath)
                 drawFrostPlate(canvas)
-                canvas.restore()
+                canvas.restoreToCount(sc)
             } else {
                 drawFrostPlate(canvas)
             }
