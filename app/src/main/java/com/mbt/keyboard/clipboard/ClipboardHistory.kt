@@ -32,6 +32,7 @@ class ClipboardHistory(
     fun add(text: String?): Boolean {
         if (text.isNullOrBlank() || text.length > maxChars) return false
         val l = list()
+        if (l.firstOrNull() == text) return true      // 이미 맨 앞: 바뀌는 것이 없으니 다시 저장하지 않는다
         l.remove(text)                // 같은 내용은 맨 앞으로 끌어올린다
         l.add(0, text)
         while (l.size > max) l.removeAt(l.lastIndex)

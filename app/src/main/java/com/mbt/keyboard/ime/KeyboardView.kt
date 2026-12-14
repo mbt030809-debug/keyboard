@@ -280,8 +280,9 @@ class KeyboardView(context: Context) : View(context) {
     var keyboardLayout: KeyboardLayout? = null
         set(v) { field = v; dropGestures(); reloadNubOffset(); computeCells(); requestLayout(); invalidate() }
 
+    /** 쉬프트 상태. 저장해 둔 그림이 쉬프트 상태마다 따로 있어 바꿀 때 전체를 다시 그리지 않는다 */
     var shiftState: ShiftState = ShiftState.OFF
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) { if (field != v) { field = v; redrawPress() } }
 
     /** 나눠쓰기(갈라진 자판): 폴드를 펼친 넓은 화면에서 가운데를 비우고 양손으로 나눈다 */
     var split: Boolean = false
@@ -900,7 +901,7 @@ class KeyboardView(context: Context) : View(context) {
         val keyBlur = Bitmap.createScaledBitmap(ksBlur, sharp.width, sharp.height, true); if (ksBlur !== keyBlur) ksBlur.recycle()
         sharp.recycle()
         frostBlur = blur; frostKeyBlur = keyBlur; frostKey = key
-        staticDirty = true      // 유리 배경이 바뀌었으니 저장해 둔 키보드 그림도 다시 그린다
+        staticGen++      // 유리 배경이 바뀌었으니 저장해 둔 키보드 그림도 다시 그린다
     }
     
 
@@ -1719,6 +1720,11 @@ class KeyboardView(context: Context) : View(context) {
     /** 배경과 모든 키(빨콩 포함)를 그린다. [idle]이면 눌림 없이(저장해 둘 그림), 아니면 지금 눌림 정도대로 */
     private fun drawKeyboard(canvas: Canvas, idle: Boolean) {
         drawBase(canvas)
+        drawKeys(canvas, idle)
+    }
+
+    /** 모든 키(빨콩 포함). 배경은 그리지 않는다 */
+    private fun drawKeys(canvas: Canvas, idle: Boolean) {
         val nubLayer = if (trackNub && nubCenter() != null) canvas.saveLayer(null, null) else -1
         for (cell in cells) drawKey(canvas, cell, if (idle) 0f else cell.press)
         if (nubLayer >= 0) drawNubCarved(canvas, nubLayer)
@@ -1763,11 +1769,22 @@ class KeyboardView(context: Context) : View(context) {
     // ---------------------------------------------------------------- 저장해 둔 키보드 그림
     // 키를 누를 때마다 유리 효과까지 키 40여 개를 매 프레임 새로 그리면 느려진다.
     // 안 눌린 키보드 전체를 한 번 그려 GPU에 저장해 두고, 매 프레임은 그 그림 + 눌림이 움직이는 키 자리만 새로 그린다.
-    // 그림이 바뀌는 설정·상태 변화는 모두 invalidate()를 부르므로 그때 다시 그린다. 눌림만 바뀔 때는 [redrawPress]를 쓴다.
+    // 움직이는 키 자리의 배경도 저장해 둔 배경 그림(유리판)을 그대로 쓴다 (유리판을 매 프레임 다시 그리지 않게).
+    // 키 글자는 쉬프트에 따라 바뀌므로 키보드 그림은 쉬프트 상태마다 따로 저장한다 (쉬프트를 켜고 끌 때 전체를 다시 그리지 않게).
+    // 그림이 바뀌는 설정·상태 변화는 모두 invalidate()를 부르므로 그때 다시 그린다. 눌림·쉬프트만 바뀔 때는 [redrawPress]를 쓴다.
 
-    private var staticNode: android.graphics.RenderNode? = null
-    private var staticDirty = true
-    private var staticCells: List<Cell>? = null
+    /** 저장해 둔 그림 하나와, 그 그림을 그린 때의 상태 */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private class Pic(val node: android.graphics.RenderNode) {
+        var gen = -1
+        var cells: List<Cell>? = null
+        fun stale(gen: Int, cells: List<Cell>, w: Int, h: Int) = this.gen != gen || this.cells !== cells || node.width != w || node.height != h
+    }
+
+    /** invalidate() 때마다 1씩 오른다: 저장해 둔 그림이 이 값과 다르면 다시 그린다 */
+    private var staticGen = 0
+    private var basePic: Pic? = null
+    private val keyboardPics = HashMap<ShiftState, Pic>()
     private val regions = ArrayList<RectF>()
     private val regionTmp = RectF()
     private var pressFramePosted = false
@@ -1777,7 +1794,7 @@ class KeyboardView(context: Context) : View(context) {
     private fun redrawPress() = invalidate(0, 0, width, height)
 
     override fun invalidate() {
-        staticDirty = true
+        staticGen++
         super.invalidate()
     }
 
@@ -1789,19 +1806,26 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun layerPic(name: String) = Pic(android.graphics.RenderNode(name).also { it.setUseCompositingLayer(true, null) })
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun drawCached(canvas: Canvas) {
         val w = width; val h = height
         if (w <= 0 || h <= 0) return
-        val node = staticNode ?: android.graphics.RenderNode("keyboard").also {
-            it.setUseCompositingLayer(true, null)
-            staticNode = it
+        val base = basePic ?: layerPic("keyboard-base").also { basePic = it }
+        if (base.stale(staticGen, cells, w, h)) {
+            base.node.setPosition(0, 0, w, h)
+            val bc = base.node.beginRecording(w, h)
+            try { drawBase(bc) } finally { base.node.endRecording() }
+            base.gen = staticGen; base.cells = cells
         }
-        if (staticDirty || staticCells !== cells || node.width != w || node.height != h) {
+        val pic = keyboardPics.getOrPut(shiftState) { layerPic("keyboard") }
+        val node = pic.node
+        if (pic.stale(staticGen, cells, w, h)) {
             node.setPosition(0, 0, w, h)
             val rc = node.beginRecording(w, h)
-            try { drawKeyboard(rc, idle = true) } finally { node.endRecording() }
-            staticDirty = false
-            staticCells = cells
+            try { rc.drawRenderNode(base.node); drawKeys(rc, idle = true) } finally { node.endRecording() }
+            pic.gen = staticGen; pic.cells = cells
         }
         var n = 0
         for (cell in cells) {
@@ -1822,7 +1846,7 @@ class KeyboardView(context: Context) : View(context) {
             canvas.save()
             canvas.clipRect(r)
             for (j in 0 until i) canvas.clipOutRect(regions[j])
-            drawBase(canvas)
+            canvas.drawRenderNode(base.node)
             val nubHere = nub != null && r.intersects(nub.x - nubReach, nub.y - nubReach, nub.x + nubReach, nub.y + nubReach)
             val layer = if (nubHere) canvas.saveLayer(r, null) else -1
             for (cell in cells) {
@@ -2682,7 +2706,6 @@ class KeyboardView(context: Context) : View(context) {
         val land = com.mbt.keyboard.settings.ScreenProfile.isLandscape(ctx)
         nubOffsetXDp = com.mbt.keyboard.settings.Prefs.nubOffsetX(ctx, english, large, land)
         nubOffsetYDp = com.mbt.keyboard.settings.Prefs.nubOffsetY(ctx, english, large, land)
-        invalidate()
     }
 
     override fun onDetachedFromWindow() {
