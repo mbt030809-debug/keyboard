@@ -15,6 +15,7 @@ import android.graphics.Paint
 import android.graphics.PointF
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -131,19 +132,19 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
         }
 
-    /** 단모음 개선판: ㄱㄷㅂㅅㅈ ㅏㅓㅗㅜㅐㅔ 키를 상하좌우로 밀면 ㄲㄸㅃㅆㅉ ㅑㅕㅛㅠㅒㅖ (연타 변환 대신) */
     /** 키 글자 크기 배율 (1 = 기본) */
     var fontScale: Float = 1f
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** 단모음 개선판: ㄱㄷㅂㅅㅈ ㅏㅓㅗㅜㅐㅔ 키를 상하좌우로 밀면 ㄲㄸㅃㅆㅉ ㅑㅕㅛㅠㅒㅖ (연타 변환 대신) */
     var swipeDouble: Boolean = false
 
     /** 빨콩: 키보드 가운데의 동그란 커서 이동 버튼 (길게 누른 채 밀면 커서 이동) */
     var trackNub: Boolean = false
-    /** 빨콩 속도 방식(조이스틱): true면 빨콩 중심에서 멀수록 커서가 빠르게 연속 이동 */
-    var nubVelocity: Boolean = false
-    /** 빨콩 커서 감도(%) */
-    var nubSensPct: Int = 100
         set(v) { if (field != v) { field = v; invalidate() } }
+    /** 빨콩 속도 방식(조이스틱): true면 빨콩 중심에서 멀수록 커서가 빠르게 연속 이동 (그림은 그대로라 다시 그리지 않는다) */
+    var nubVelocity: Boolean = false
+    /** 빨콩 커서 감도(%) (커서 이동 속도만 바뀌므로 다시 그리지 않는다) */
+    var nubSensPct: Int = 100
 
     /** 빨콩 위치 보정(dp): 기본 위치에서 옮긴 만큼 (설정의 크기·위치 > 보조키) */
     var nubOffsetXDp: Int = 0
@@ -280,7 +281,7 @@ class KeyboardView(context: Context) : View(context) {
         set(v) { field = v; dropGestures(); reloadNubOffset(); computeCells(); requestLayout(); invalidate() }
 
     var shiftState: ShiftState = ShiftState.OFF
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /** 나눠쓰기(갈라진 자판): 폴드를 펼친 넓은 화면에서 가운데를 비우고 양손으로 나눈다 */
     var split: Boolean = false
@@ -307,10 +308,10 @@ class KeyboardView(context: Context) : View(context) {
 
     /** 음성인식 듣는 중: 마이크 키를 강조색으로 표시 */
     var voiceListening: Boolean = false
-        set(v) { field = v; invalidate() }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     private var message: String? = null
-    private val clearMessage = Runnable { message = null; invalidate() }
+    private val clearMessage = Runnable { message = null; redrawPress() }
 
     /**
      * 키보드 위쪽에 잠깐 결과 문구를 띄운다 (맞춤법 결과, 음성인식 오류 등).
@@ -320,18 +321,18 @@ class KeyboardView(context: Context) : View(context) {
         message = text
         handler.removeCallbacks(clearMessage)
         handler.postDelayed(clearMessage, durationMs)
-        invalidate()
+        redrawPress()
     }
 
     private var undoMark = false
-    private val clearUndoMark = Runnable { undoMark = false; invalidate() }
+    private val clearUndoMark = Runnable { undoMark = false; redrawPress() }
 
     /** 지운 글자를 되돌렸을 때: 글자 없이 불투명한 ↶ 표시만 잠깐 보여준다 */
     fun showUndoMark(durationMs: Long = UNDO_MARK_MS) {
         undoMark = true
         handler.removeCallbacks(clearUndoMark)
         handler.postDelayed(clearUndoMark, durationMs)
-        invalidate()
+        redrawPress()
     }
 
     /** [rect]는 터치 판정 영역, [inner]는 그려지는 영역(키 사이 틈 제외, 미리 계산해 그릴 때 객체를 만들지 않음) */
@@ -405,7 +406,7 @@ class KeyboardView(context: Context) : View(context) {
             val pop = buildPopup(c) ?: return@Runnable
             popup = pop
             haptics?.longPress()
-            invalidate()
+            redrawPress()
         }
 
         val repeat = object : Runnable {
@@ -593,13 +594,11 @@ class KeyboardView(context: Context) : View(context) {
     fun spaceRowTopPx(): Float = rowTops.lastOrNull() ?: 0f
     fun hitZoneYs(): FloatArray = hitTops.copyOf()
 
-    /**
-     * 반투명 탭 버튼 높이 = 숫자 키 높이. 좌측 숫자 띠와 상단 통합 탭 모두 동일한 숫자 키 높이를 쓴다
-     */
     /** 탭 버튼 높이 배율 (숫자 키 높이 대비, 1 = 같음) */
     var fnTabHeightScale: Float = 1f
         set(v) { if (field != v) { field = v; requestLayout(); invalidate() } }
 
+    /** 반투명 탭 버튼 높이 = 숫자 키 높이. 좌측 숫자 띠와 상단 통합 탭 모두 동일한 숫자 키 높이를 쓴다 */
     fun fnKeyHeightPx(): Float = digitKeyHeightPx() * fnTabHeightScale
 
     private fun digitKeyHeightPx(): Float {
@@ -882,15 +881,14 @@ class KeyboardView(context: Context) : View(context) {
 
     private var frostBlur: Bitmap? = null
     private var frostKeyBlur: Bitmap? = null
-    private var frostReedBlur: Bitmap? = null
     private var frostKey: Triple<Int, Int, KeyboardTheme>? = null
 
     /** 유리판에 비치는 "흐린 뒷배경". 크기·테마가 바뀔 때만 다시 만든다 (작게 줄였다 늘리면 부드럽게 흐려진다) */
     private fun ensureFrostBitmaps() {
         val total = height + frostExtraTopPx().toInt()
         val key = Triple(width, total, theme)
-        if (frostKey == key && frostBlur != null && frostKeyBlur != null && frostReedBlur != null) return
-        frostBlur?.recycle(); frostKeyBlur?.recycle(); frostReedBlur?.recycle(); frostBlur = null; frostKeyBlur = null; frostReedBlur = null
+        if (frostKey == key && frostBlur != null && frostKeyBlur != null) return
+        frostBlur?.recycle(); frostKeyBlur?.recycle(); frostBlur = null; frostKeyBlur = null
         val sharp = Bitmap.createBitmap(max(width, 1), max(total, 1), Bitmap.Config.ARGB_8888)
         drawFrostBackdrop(Canvas(sharp), sharp.width.toFloat(), sharp.height.toFloat())
         val div = if (theme.frostStyle == 7) 5 else FROST_BLUR_DIV
@@ -900,53 +898,46 @@ class KeyboardView(context: Context) : View(context) {
         val ks = Bitmap.createScaledBitmap(sharp, max(sharp.width / 14, 1), max(sharp.height / 14, 1), true)
         val ksBlur = boxBlur(ks, 3); if (ksBlur !== ks) ks.recycle()
         val keyBlur = Bitmap.createScaledBitmap(ksBlur, sharp.width, sharp.height, true); if (ksBlur !== keyBlur) ksBlur.recycle()
-        // 리드글래스(모루) 전용 세로 방향 비등방성 번짐: 가로는 선명하게 유지하고 세로로 길게 번져 모루를 따라 흐르게 함
-        val rs = Bitmap.createScaledBitmap(sharp, max(sharp.width / 4, 1), max(sharp.height / 8, 1), true)
-        val rsBlur = boxBlur(rs, 2); if (rsBlur !== rs) rs.recycle()
-        val reedBlur = Bitmap.createScaledBitmap(rsBlur, sharp.width, sharp.height, true); if (rsBlur !== reedBlur) rsBlur.recycle()
         sharp.recycle()
-        frostBlur = blur; frostKeyBlur = keyBlur; frostReedBlur = reedBlur; frostKey = key
+        frostBlur = blur; frostKeyBlur = keyBlur; frostKey = key
+        staticDirty = true      // 유리 배경이 바뀌었으니 저장해 둔 키보드 그림도 다시 그린다
     }
     
 
     private fun boxBlur(bmp: Bitmap, passes: Int): Bitmap {
-val w = bmp.width; val h = bmp.height
-if (w < 3 || h < 3) return bmp
-val px = IntArray(w * h)
-val tmp = IntArray(w * h)
-bmp.getPixels(px, 0, w, 0, 0, w, h)
-repeat(passes) {
-for (y in 0 until h) {
-val row = y * w
-for (x in 0 until w) {
-var a = 0; var r = 0; var g = 0; var b = 0; var c = 0
-for (dx in -2..2) {
-val nx = (x + dx).coerceIn(0, w - 1)
-val p = px[row + nx]
-a += (p ushr 24) and 0xFF; r += (p ushr 16) and 0xFF; g += (p ushr 8) and 0xFF; b += p and 0xFF; c++
-}
-tmp[row + x] = ((a / c) shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
-}
-}
-for (y in 0 until h) {
-val row = y * w
-for (x in 0 until w) {
-var a = 0; var r = 0; var g = 0; var b = 0; var c = 0
-for (dy in -2..2) {
-val ny = (y + dy).coerceIn(0, h - 1)
-val p = tmp[ny * w + x]
-a += (p ushr 24) and 0xFF; r += (p ushr 16) and 0xFF; g += (p ushr 8) and 0xFF; b += p and 0xFF; c++
-}
-px[row + x] = ((a / c) shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
-}
-}
-}
-return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
-}
-
-
-    
-    
+        val w = bmp.width; val h = bmp.height
+        if (w < 3 || h < 3) return bmp
+        val px = IntArray(w * h)
+        val tmp = IntArray(w * h)
+        bmp.getPixels(px, 0, w, 0, 0, w, h)
+        repeat(passes) {
+            for (y in 0 until h) {
+                val row = y * w
+                for (x in 0 until w) {
+                    var a = 0; var r = 0; var g = 0; var b = 0; var c = 0
+                    for (dx in -2..2) {
+                        val nx = (x + dx).coerceIn(0, w - 1)
+                        val p = px[row + nx]
+                        a += (p ushr 24) and 0xFF; r += (p ushr 16) and 0xFF; g += (p ushr 8) and 0xFF; b += p and 0xFF; c++
+                    }
+                    tmp[row + x] = ((a / c) shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
+                }
+            }
+            for (y in 0 until h) {
+                val row = y * w
+                for (x in 0 until w) {
+                    var a = 0; var r = 0; var g = 0; var b = 0; var c = 0
+                    for (dy in -2..2) {
+                        val ny = (y + dy).coerceIn(0, h - 1)
+                        val p = tmp[ny * w + x]
+                        a += (p ushr 24) and 0xFF; r += (p ushr 16) and 0xFF; g += (p ushr 8) and 0xFF; b += p and 0xFF; c++
+                    }
+                    px[row + x] = ((a / c) shl 24) or ((r / c) shl 16) or ((g / c) shl 8) or (b / c)
+                }
+            }
+        }
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
+    }
 
     private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gradients = GradientCache()
@@ -1054,8 +1045,13 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return (color and 0x00FFFFFF) or (a shl 24)
     }
 
+    /** 유리 종류. 옛 종류(일반·리드·무광)는 맑은 유리(블러)로 통합됐으므로 들어오면 블러로 바꾼다. -1 = 테마 기본 */
     var glassType: Int = -1
-        set(v) { if (field != v) { field = v; invalidate() } }
+        set(v) {
+            val n = if (v == com.mbt.keyboard.settings.Prefs.GLASS_NORMAL || v == com.mbt.keyboard.settings.Prefs.GLASS_REED ||
+                v == com.mbt.keyboard.settings.Prefs.GLASS_MATTE) com.mbt.keyboard.settings.Prefs.GLASS_BLUR else v
+            if (field != n) { field = n; invalidate() }
+        }
     var keyGlassStrength: Float = 0.85f
         set(v) { if (field != v) { field = v; invalidate() } }
     var bgGlassStrength: Float = 0.85f
@@ -1093,110 +1089,9 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private fun frostExtraTopPx(): Float = if (fnTab && bgGlassOn) fnTabHeightPx() + fnTabGapPx() else 0f
 
     /**
-     * 리드글래스(모루 유리) 세로 줄무늬: [pitchDp](키 4.5dp, 배경 5.5dp) 간격의 촘촘한 세로 굴절 마루 + 음영 골.
-     * 투명도를 낮춰도 [strength](유리 강도) 그대로 100% 선명하게 유지된다.
-     */
-    private fun drawReedOverlay(
-        canvas: Canvas,
-        l: Float,
-        t: Float,
-        r: Float,
-        b: Float,
-        strength: Float,
-        pitchDp: Float = 5.5f,
-        tabShiftX: Float = 0f,
-        tabShiftY: Float = 0f,
-        backdropAlpha: Float = 1f,
-    ) {
-        val s = strength.coerceIn(0f, 1f)
-        if (s <= 0.01f || r <= l || b <= t) return
-        val rw = r - l
-        val rh = b - t
-        val reedLayer = canvas.saveLayer(l, t, r, b, null)
-        val reedW = (pitchDp * density).coerceAtLeast(4f)
-        val refractBmp = frostReedBlur ?: frostBlur ?: frostKeyBlur
-        if (refractBmp != null && r > l && b > t) {
-            val extra = frostExtraTopPx()
-            val bw = refractBmp.width
-            val bh = refractBmp.height
-            val cols = kotlin.math.ceil(((r - l) / reedW).toDouble()).toInt().coerceAtMost(140)
-            glassPaint.shader = null
-            glassPaint.color = 0xFFFFFFFF.toInt()
-            glassPaint.alpha = (232 * s * backdropAlpha.coerceIn(0f, 1f)).toInt().coerceIn(0, 255)
-            // 비선형 원통 렌즈 샘플링 + 모루를 따라 위아래로 흐르는 세로 굴절 오프셋
-            val dstStops = floatArrayOf(0f, 0.18f, 0.50f, 0.82f, 1f)
-            val srcStops = floatArrayOf(-0.46f, -0.13f, 0f, 0.13f, 0.46f)
-            for (i in 0 until cols) {
-                val cl = l + i * reedW
-                val cr = minOf(cl + reedW, r)
-                val cw = cr - cl
-                if (cw <= 0.5f) break
-                val stepShift = (if (i % 2 == 0) 1f else -1f) * 7.5f * density * s + kotlin.math.sin(i * 0.9f) * 5.5f * density * s
-                val yShift = kotlin.math.sin(i * 1.35f) * 3.0f * density * s
-                val sy = (t + extra + tabShiftY + yShift).toInt().coerceIn(0, max(0, bh - 2))
-                val ey = (b + extra + tabShiftY + yShift).toInt().coerceIn(sy + 1, bh)
-                val centerSrcX = (cl + cw * 0.5f) + tabShiftX + stepShift
-                val span = cw * (1.15f - 0.35f * s)
-                for (k in 0..3) {
-                    val dl = cl + cw * dstStops[k]
-                    val dr = cl + cw * dstStops[k + 1]
-                    if (dr <= dl) continue
-                    val sx = (centerSrcX + span * srcStops[k]).toInt().coerceIn(0, bw - 1)
-                    val ex = (centerSrcX + span * srcStops[k + 1]).toInt().coerceIn(sx + 1, bw)
-                    canvas.drawBitmap(refractBmp, Rect(sx, sy, ex, ey), RectF(dl, t, dr, b), glassPaint)
-                }
-            }
-        }
-        // 검정/회색 칠 없이: 골 경계는 투명(0x00FFFFFF)으로 비워 자연스럽게 어둡게 보이고, 마루 사면만 순수 흰빛 굴절 광택으로 대비
-        val specHi = (0x54 * s).toInt().coerceIn(0, 255)
-        val specSoft = (0x20 * s).toInt().coerceIn(0, 255)
-        val rimRight = (0x28 * s).toInt().coerceIn(0, 255)
-        glassPaint.style = Paint.Style.FILL
-        glassPaint.color = 0xFFFFFFFF.toInt()
-        glassPaint.shader = gradients.linear(
-            l, 0f, l + reedW, 0f,
-            intArrayOf(
-                0x00FFFFFF,
-                (specHi shl 24) or 0xFFFFFF,
-                (specSoft shl 24) or 0xFFFFFF,
-                0x00FFFFFF,
-                (rimRight shl 24) or 0xFFFFFF,
-                0x00FFFFFF,
-            ),
-            floatArrayOf(0f, 0.14f, 0.36f, 0.62f, 0.88f, 1f),
-            Shader.TileMode.REPEAT,
-        )
-        canvas.drawRect(l, t, r, b, glassPaint)
-        glassPaint.shader = null
-
-        // 상·하·좌·우 테두리 쪽으로 갈수록 모루가 테두리 빛 반사 속으로 자연스럽게 사라지도록 4면 페이드 마스킹
-        val isPlateReed = pitchDp >= 7.8f
-        val edgeFadeX = minOf(rw * 0.24f, (if (isPlateReed) 16f else 8f) * density)
-        val edgeFadeY = minOf(rh * 0.28f, (if (isPlateReed) 16f else 8f) * density)
-        val fx = (edgeFadeX / rw).coerceIn(0.02f, 0.45f)
-        val fy = (edgeFadeY / rh).coerceIn(0.02f, 0.45f)
-        fadeMaskPaint.shader = gradients.linear(
-            l, 0f, r, 0f,
-            intArrayOf(0x00FFFFFF, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
-            floatArrayOf(0f, fx, 1f - fx, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(l, t, r, b, fadeMaskPaint)
-        fadeMaskPaint.shader = gradients.linear(
-            0f, t, 0f, b,
-            intArrayOf(0x00FFFFFF, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
-            floatArrayOf(0f, fy, 1f - fy, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawRect(l, t, r, b, fadeMaskPaint)
-        fadeMaskPaint.shader = null
-        canvas.restoreToCount(reedLayer)
-    }
-
-    /**
-     * 유리 표면(일반·블러·리드글래스·3D)을 판 좌표계의 [l,t,r,b] 칸에 그린다.
+     * 유리 표면(맑은 유리·3D)을 판 좌표계의 [l,t,r,b] 칸에 그린다.
      * 모든 셰이더 호출 직전에 glassPaint.color = 0xFFFFFFFF.toInt() (alpha=255)를 보장해
-     * 4종 옵션 모두 유리 광택과 사선 반사가 정확한 강도로 그려진다.
+     * 유리 광택과 사선 반사가 정확한 강도로 그려진다.
      */
     private fun drawFrostSurface(canvas: Canvas, l: Float, t: Float, r: Float, b: Float) {
         val w = width.toFloat(); val h = height.toFloat()
@@ -1204,38 +1099,20 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val gType = effGlass
         val extra = frostExtraTopPx()
         glassPaint.style = Paint.Style.FILL; glassPaint.shader = null; glassPaint.color = 0xFFFFFFFF.toInt()
-        if (gType == 0) {
-            // 1. 일반(맑은 크리스탈 유리): 블러 없이 선명한 배경 위에 맑은 유리 광택과 사선 반사광 적용
-            val shader = theme.backgroundShader(w, h)
-            if (shader == null) {
-                glassPaint.color = withBgOpacity(theme.background)
-                canvas.drawRect(l, t, r, b, glassPaint)
-            } else {
-                glassPaint.color = 0xFFFFFFFF.toInt()
-                glassPaint.shader = shader
-                glassPaint.alpha = (bgOpacity * 255f).toInt().coerceIn(0, 255)
-                canvas.drawRect(l, t, r, b, glassPaint)
-                glassPaint.shader = null
-            }
-            val clearTintA = (((theme.frostTint ushr 24) and 0xFF) * bgG * 0.45f).toInt().coerceIn(0, 255)
-            glassPaint.color = (clearTintA shl 24) or (theme.frostTint and 0x00FFFFFF)
-            canvas.drawRect(l, t, r, b, glassPaint)
-        } else {
-            // 2. 블러 / 3. 리드글래스 / 4. 3D: 가우시안 블러 배경 + 유리 틴트
-            val bmp = frostBlur
-            if (bmp != null) {
-                val sl = l.coerceIn(0f, bmp.width.toFloat()); val sr = r.coerceIn(0f, bmp.width.toFloat())
-                val st = (t + extra).coerceIn(0f, (bmp.height - 2).coerceAtLeast(0).toFloat()); val sb = (b + extra).coerceIn((st + 1f).coerceAtMost(bmp.height.toFloat()), bmp.height.toFloat())
-                glassPaint.color = 0xFFFFFFFF.toInt()
-                glassPaint.alpha = (bgOpacity * 255f).toInt().coerceIn(0, 255)
-                if (sr > sl && sb > st) canvas.drawBitmap(bmp, Rect(sl.toInt(), st.toInt(), sr.toInt(), sb.toInt()), RectF(l, t, r, b), glassPaint)
-            }
-            glassPaint.shader = null
-            val tintBase = withBgOpacity(theme.frostTint)
-            val tintA = (((tintBase ushr 24) and 0xFF) * bgG * (if (theme.frost) 0.55f else 0.35f)).toInt().coerceIn(0, 255)
-            glassPaint.color = (tintA shl 24) or (tintBase and 0x00FFFFFF)
-            canvas.drawRect(l, t, r, b, glassPaint)
+        // 가우시안 블러 배경 + 유리 틴트
+        val bmp = frostBlur
+        if (bmp != null) {
+            val sl = l.coerceIn(0f, bmp.width.toFloat()); val sr = r.coerceIn(0f, bmp.width.toFloat())
+            val st = (t + extra).coerceIn(0f, (bmp.height - 2).coerceAtLeast(0).toFloat()); val sb = (b + extra).coerceIn((st + 1f).coerceAtMost(bmp.height.toFloat()), bmp.height.toFloat())
+            glassPaint.color = 0xFFFFFFFF.toInt()
+            glassPaint.alpha = (bgOpacity * 255f).toInt().coerceIn(0, 255)
+            if (sr > sl && sb > st) canvas.drawBitmap(bmp, Rect(sl.toInt(), st.toInt(), sr.toInt(), sb.toInt()), RectF(l, t, r, b), glassPaint)
         }
+        glassPaint.shader = null
+        val tintBase = withBgOpacity(theme.frostTint)
+        val tintA = (((tintBase ushr 24) and 0xFF) * bgG * (if (theme.frost) 0.55f else 0.35f)).toInt().coerceIn(0, 255)
+        glassPaint.color = (tintA shl 24) or (tintBase and 0x00FFFFFF)
+        canvas.drawRect(l, t, r, b, glassPaint)
 
         // 글래스 효과 적용 시 바탕을 한 톤 어둡게 눌러 순수 흰빛 유리 반사 대비를 극대화
         if (bgG > 0.01f) {
@@ -1268,28 +1145,10 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRect(l, t, r, b, glassPaint)
-        } else if (gType == 2) {
-            // 3. 리드글래스: 9.0dp 간격 세로 모루 광학 굴절
-            drawReedOverlay(canvas, l, t, r, b, bgG, pitchDp = 8.25f, backdropAlpha = if (t >= 0f) bgOpacity else 1f)
-        } else if (gType == 4) {
-            // 5. 무광(프로스티드 젖빛 3D): 밀키 젖빛 확산 + 미세 실리카 입자 (날카로운 사선 거울광 제외)
-            val milkA = (0x32 * bgG).toInt().coerceIn(0, 255)
-            glassPaint.shader = null
-            glassPaint.color = (milkA shl 24) or 0xFFFFFF
-            canvas.drawRect(l, t, r, b, glassPaint)
-            glassPaint.color = 0xFFFFFFFF.toInt()
-            val mHi = (0x36 * bgG).toInt().coerceIn(0, 255)
-            glassPaint.shader = gradients.radial(
-                w * 0.24f, -extra + h * 0.20f, max(w, h) * 0.72f,
-                intArrayOf((mHi shl 24) or 0xFFFFFF, 0x00FFFFFF),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(l, t, r, b, glassPaint)
         }
 
-        // 유리판 전체를 비스듬히 가로지르는 대각선 유리창 빛반사면 (3D·무광 제외, 기존 대비 70% 강도)
-        if (gType != 3 && gType != 4) {
+        // 유리판 전체를 비스듬히 가로지르는 대각선 유리창 빛반사면 (3D 제외, 기존 대비 70% 강도)
+        if (gType != 3) {
         glassPaint.color = 0xFFFFFFFF.toInt()
         val diagScale = bgG * 0.70f
         val diagTopA = (0x3A * diagScale).toInt().coerceIn(0, 255)
@@ -1349,8 +1208,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val r = tabRadiusFor(tabW, tabH)
             if (effGlass == 3) {
                 optics.draw3dDomeOptics(canvas, RectF(0f, 0f, tabW, tabH), r, r, rrb, rlb, bgG, isPlate = true, skipBottom = fnTabDocked)
-            } else if (effGlass == 4) {
-                optics.drawMattePillowOptics(canvas, RectF(0f, 0f, tabW, tabH), r, r, rrb, rlb, bgG, isPlate = true)
             } else {
                 val ins = 1.6f * density
                 glassPaint.style = Paint.Style.STROKE
@@ -1437,9 +1294,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         if (effGlass == 3) {
             // 3D 모드: fadeMaskPaint 이후에 그려 판 테두리 림과 상·하단 돔 반사가 지워지지 않고 선명하게 유지됨
             optics.draw3dDomeOptics(canvas, RectF(0f, 0f, w, h), rl, rr, 0f, 0f, bgG, isPlate = true)
-        } else if (effGlass == 4) {
-            // 무광 모드: fadeMaskPaint 이후에 필로우 베벨과 실리카 입자·새틴 림을 선명하게 유지
-            optics.drawMattePillowOptics(canvas, RectF(0f, 0f, w, h), rl, rr, 0f, 0f, bgG, isPlate = true)
         } else {
             glassPaint.color = 0xFFFFFFFF.toInt()
             glassPaint.strokeWidth = 2.0f * density
@@ -1470,6 +1324,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private val refractRect = RectF()
 
     /** 3D 키 가장자리 굴절: 키 안쪽 8dp 띠에 뒷배경을 1.28배 확대해 비추고 R·B 채널을 2dp 어긋나게 해 색수차를 낸다 (시안 2단계) */
+    private val refractAdd = PorterDuffXfermode(PorterDuff.Mode.ADD)
+
     private fun drawEdgeRefraction(canvas: Canvas, r: RectF, radius: Float, strength: Float, tabShiftX: Float, tabShiftY: Float) {
         val bmp = frostBlur ?: return
         if (strength <= 0.01f || r.width() < 16f * density || r.height() < 16f * density) return
@@ -1483,7 +1339,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         for (i in 0..2) {
             val dx = when (i) { 0 -> shift; 2 -> -shift; else -> 0f }
             refractPaint.colorFilter = refractCh[i]
-            refractPaint.xfermode = if (i == 0) null else PorterDuffXfermode(PorterDuff.Mode.ADD)
+            refractPaint.xfermode = if (i == 0) null else refractAdd
             canvas.save()
             canvas.translate(cx + dx, cy)
             canvas.scale(gain, gain)
@@ -1508,7 +1364,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     private val icons = KeyIcons(density, paint)
 
     /**
-     * 판 위의 키(및 전복붙 탭 버튼): 일반·블러·리드글래스·3D 4종 유리 효과를 모두 지원한다.
+     * 판 위의 키(및 전복붙 탭 버튼): 맑은 유리·3D 유리 효과를 그린다.
      * 모든 셰이더 호출 전 glassPaint.color = 0xFFFFFFFF.toInt() (alpha=255)를 보장해
      * 키 투명도(keyOpacity)가 낮거나 반투명 기능키여도 유리 질감이 100% 선명하게 표현된다.
      */
@@ -1522,8 +1378,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         // ① 그림자: 3D 모드는 아래쪽 어두운 음영을 없애고 맑은 유리 외곽 윤곽만 은은하게 둔다
         canvas.save()
         canvas.clipOutPath(keyPath)
-        if (gType == 3 || gType == 4) {
-            // 3D/무광 모드: 바깥쪽에도 검정·회색 음영 없이 순수 유리 테두리로만 분리
+        if (gType == 3) {
+            // 3D 모드: 바깥쪽에도 검정·회색 음영 없이 순수 유리 테두리로만 분리
         } else if (theme.frostStyle == 7) {
             glassPaint.color = scaleAlpha(0x2873685C, keyG)
             canvas.drawRoundRect(r.left + density, r.top + 1.8f * density, r.right - density, r.bottom + 1.8f * density, radius, radius, glassPaint)
@@ -1535,14 +1391,14 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
         canvas.restore()
 
-        // ② 색입힌 투명 면 (블러·리드·3D는 뒷배경 굴절 블러를 투과하고, 일반은 맑은 크리스탈 면으로 표현)
-        val useBlurRefract = glassType >= 0 && gType != 0
+        // ② 색입힌 투명 면 (뒷배경 굴절 블러를 투과. 테마 기본 유리(-1)는 단색 면)
+        val useBlurRefract = glassType >= 0
         if (useBlurRefract) {
             canvas.save()
             canvas.clipPath(keyPath)
             frostKeyBlur?.let { kb ->
                 val et = frostExtraTopPx()
-                val ox = (if (gType == 2) 3.6f else 2.8f) * density
+                val ox = 2.8f * density
                 val oy = 2.2f * density
                 val sx = (r.left + tabShiftX + ox).toInt().coerceIn(0, kb.width - 1)
                 val sy = (r.top + et + tabShiftY + oy).toInt().coerceIn(0, kb.height - 1)
@@ -1568,7 +1424,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val lb = (cb * 0.78f + 255 * 0.22f).toInt().coerceIn(0, 255)
             val liftRgb = (lr shl 16) or (lg shl 8) or lb
             val glassTrans = if (glassType >= 0 && keyOpacity < 0.99f) (1f - 0.24f * keyG) else 1f
-            if (gType == 3 || gType == 4) {
+            if (gType == 3) {
                 val uniA = (baseA * glassTrans).toInt().coerceIn(0, 255)
                 glassPaint.shader = null
                 glassPaint.color = (uniA shl 24) or rgb
@@ -1608,7 +1464,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         canvas.save()
         canvas.clipPath(keyPath)
         val h = r.height(); val w = r.width()
-        if (gType != 3 && gType != 4) {
+        if (gType != 3) {
             val topA = (0x5E * keyG).toInt().coerceIn(0, 255)
             val topMidA = (0x1A * keyG).toInt().coerceIn(0, 255)
             val botMidA = (0x18 * keyG).toInt().coerceIn(0, 255)
@@ -1654,20 +1510,10 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                 Shader.TileMode.CLAMP,
             )
             canvas.drawRoundRect(r, radius, radius, glassPaint)
-        } else if (gType == 2) {
-            // 리드글래스: 키캡 내부 7.0dp 간격의 은은한 세로 모루 광학 굴절
-            drawReedOverlay(canvas, r.left, r.top, r.right, r.bottom, keyG, pitchDp = 7.2f, tabShiftX = tabShiftX, tabShiftY = tabShiftY, backdropAlpha = keyOpacity)
         } else if (gType == 3) {
             // 3D: 좌상단 사선 곡면 경계 반사면 + 상·하단 테두리 응축 후 소멸 효과
             drawEdgeRefraction(canvas, r, radius, keyG, tabShiftX, tabShiftY)
             optics.draw3dDomeOptics(canvas, r, radius, radius, radius, radius, keyG, isPlate = false)
-        } else if (gType == 4) {
-            // 무광: 프로스티드 젖빛 3D 필로우 베벨 + 미세 실리카 입자 + 새틴 림
-            val milkKeyA = (0x1C * keyG).toInt().coerceIn(0, 255)
-            glassPaint.shader = null
-            glassPaint.color = (milkKeyA shl 24) or 0xFFFFFF
-            canvas.drawRoundRect(r, radius, radius, glassPaint)
-            optics.drawMattePillowOptics(canvas, r, radius, radius, radius, radius, keyG, isPlate = false)
         }
         // 인터랙티브 글래스: 누르는 동안 유리가 은은하게 밝아진다 (번쩍이는 효과 없이 자연스럽게)
         if (pressT > 0.001f) {
@@ -1680,8 +1526,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
 
         // ⑤ 테두리를 따라 빛나는 이중 유리 림 (3D는 4면이 균일하게 밝은 유리 베벨 테두리 + 얇은 어두운 외곽선)
         glassPaint.style = Paint.Style.STROKE
-        if (gType == 3 || gType == 4) {
-            // 3D/무광 모드: 테두리가 내부 광학 함수에서 0dp 경계 안쪽으로 통합되어 그려지므로 별도 외곽 림 생략
+        if (gType == 3) {
+            // 3D 모드: 테두리가 내부 광학 함수에서 0dp 경계 안쪽으로 통합되어 그려지므로 별도 외곽 림 생략
         } else {
             glassPaint.color = 0xFFFFFFFF.toInt()
             val innerIns = 1.2f * density
@@ -1861,131 +1707,45 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         drawPlainPlate(canvas, w, h, rPlate)
     }
 
-    override fun onDraw(canvas: Canvas) {
-        if (bgGlassOn || keyGlassOn) ensureFrostBitmaps()
+    /** 키 아래에 깔리는 것: 배경, 왼쪽 숫자 띠 그늘, 터치 인식 칸 */
+    private fun drawBase(canvas: Canvas) {
         drawBackground(canvas)
         if (leftNumberDarkStrength > 0.001f && hasSideStrip && sideCells.isNotEmpty()) {
             drawLeftNumberStripShade(canvas)
         }
-        val gap = 3 * density
         if (showHitZones) drawHitZones(canvas)
-        // 눌림 애니메이션: 누를 때 빠르게(≈70ms), 뗄 때 조금 느리게(≈130ms) 움직여 어색하지 않게 한다
+    }
+
+    /** 배경과 모든 키(빨콩 포함)를 그린다. [idle]이면 눌림 없이(저장해 둘 그림), 아니면 지금 눌림 정도대로 */
+    private fun drawKeyboard(canvas: Canvas, idle: Boolean) {
+        drawBase(canvas)
+        val nubLayer = if (trackNub && nubCenter() != null) canvas.saveLayer(null, null) else -1
+        for (cell in cells) drawKey(canvas, cell, if (idle) 0f else cell.press)
+        if (nubLayer >= 0) drawNubCarved(canvas, nubLayer)
+    }
+
+    /** 눌림 애니메이션 진행: 누를 때 빠르게(≈70ms), 뗄 때 조금 느리게(≈130ms). 아직 움직이는 키가 있으면 true */
+    private fun advancePress(): Boolean {
         val nowMs = SystemClock.uptimeMillis()
         val dtMs = (nowMs - lastPressFrameMs).coerceIn(1L, 32L).toFloat()
         lastPressFrameMs = nowMs
-        var pressAnimating = false
-        val nubLayer = if (trackNub && nubCenter() != null) canvas.saveLayer(null, null) else -1
+        var animating = false
         for (cell in cells) {
-            val key = cell.key
             val target = if (isPressed(cell)) 1f else 0f
             if (cell.press != target) {
                 cell.press = if (target > cell.press) (cell.press + dtMs / PRESS_IN_MS).coerceAtMost(1f)
                 else (cell.press - dtMs / PRESS_OUT_MS).coerceAtLeast(0f)
-                if (cell.press != target) pressAnimating = true
-            }
-            val pressT = cell.press
-            val isSpecial = key.type !in NORMAL_STYLE_TYPES || key.type == KeyType.VOICE      // 음성인식 키도 쉬프트·이모티콘 키와 같은 배경색
-            val idleColor = when {
-                key.type == KeyType.VOICE && voiceListening -> theme.accent
-                key.type == KeyType.SHIFT && shiftState != ShiftState.OFF -> theme.keyPressed
-                key.type == KeyType.ENTER -> theme.enterKey
-                // 규칙: 전체·복사·붙임 키는 쉬프트 등과 같은 기능키 색 (테마마다 다르게 보이지 않게)
-                key.type == KeyType.SPACE || key.type == KeyType.BACKSPACE || key.type == KeyType.SHIFT || key.type == KeyType.EMOJI || key.type == KeyType.VOICE ||
-                    key.type in FN_TYPES ||
-                    (keyboardLayout != Layouts.numberPad && cell.rect.top >= spaceRowTopPx() - 1f && (key.label == "," || key.label == ".")) ->
-                    if (theme.spaceKey != 0) theme.spaceKey else theme.specialKey
-                isDigitKey(key) -> if (theme.spaceKey != 0) theme.spaceKey else theme.numberKey
-                isSpecial || cell.duplicate -> theme.specialKey
-                else -> theme.key
-            }
-            paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(idleColor, theme.keyPressed, easeOut(pressT)) else idleColor)
-            // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다 (쉬프트는 크기 유지)
-            val r = if (pressT > 0.001f && key.type != KeyType.SHIFT) RectF(cell.inner).apply {
-                val k = PRESS_SCALE_INSET * easeOut(pressT)
-                inset(cell.inner.width() * k, cell.inner.height() * k)
-            } else cell.inner
-            val useFrostKey = keyGlassOn
-            val radius = keyRadiusFor(r, useFrostKey)
-            if (useFrostKey) {
-                drawFrostKey(canvas, r, radius, paint.color, false, pressT = easeOut(pressT))
-            } else if (theme.keyShadow) {
-                val keep = paint.color
-                paint.color = 0x26000000
-                canvas.drawRoundRect(r.left, r.top + 1.5f * density, r.right, r.bottom + 1.5f * density, radius, radius, paint)
-                paint.color = keep
-            }
-            if (!useFrostKey) canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
-            if (theme.keyBorder != 0 && !useFrostKey) {
-                borderPaint.strokeWidth = density
-                borderPaint.color = theme.keyBorder
-                val h = density / 2f
-                canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
-            }
-            if (highlightKeyLabel != null && key.type == KeyType.CHAR && key.label == highlightKeyLabel) {
-                borderPaint.strokeWidth = 2.5f * density
-                borderPaint.color = theme.accent
-                val h = 1.25f * density
-                canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
-            }
-
-            // 스페이스바: 글자 대신 언어 표시. 나눠쓰기에서 스페이스바가 둘로 갈라져도 왼쪽에만 그린다
-            if (key.type == KeyType.SPACE) {
-                if (cell.rect.left < width / 2f) drawLanguageIndicator(canvas, r)
-                continue
-            }
-            val label = when {
-                key.type == KeyType.SHIFT && shiftState == ShiftState.LOCK -> "⇪"
-                else -> key.labelFor(shiftState != ShiftState.OFF)
-            }
-            if (label.isEmpty()) continue
-            paint.color = if (key.type == KeyType.VOICE && voiceListening) theme.onAccent else theme.text
-            val size = when {
-                key.type == KeyType.SPACE -> 0.26f
-                key.type in TOOLBAR_ACTION_TYPES -> 0.34f
-                isSpecial -> 0.30f
-                else -> 0.40f
-            }
-            // 글자 크기는 키 높이를 따르되, 줄이 높아진 자판(숫자 왼쪽·모아키)에서 글자가 너무 커지지 않게 기본 키 높이까지만
-            // 글자 크기는 키의 가로·세로 중 작은 쪽을 따른다 (높이는 기본 키 높이까지만, 가로는 1.35배로 환산). 기본 크기는 1dp 키웠다
-            paint.textSize = (labelRefPx(cell) * size * theme.textScale + LABEL_BONUS_DP * density) * fontScale
-            if (key.type in FN_TYPES || key.type == KeyType.VOICE || key.type == KeyType.EMOJI) {
-                paint.textSize *= 0.70f
-            }
-            if (key.type == KeyType.SPACE || cell.duplicate) paint.alpha = 140
-            if (useFrostKey && effGlass == 3) {
-                paint.setShadowLayer(1.6f * density, 0f, 0.9f * density, 0x48000000)
-            }
-            if (key.type == KeyType.EMOJI) {
-                icons.drawEmojiIcon(canvas, r, paint.textSize, paint.color)
-            } else if (key.type == KeyType.VOICE) {
-                icons.drawMicIcon(canvas, r, paint.textSize, paint.color)
-            } else if (key.type == KeyType.SHIFT) {
-                icons.drawShiftIcon(canvas, r, paint.textSize, paint.color, shiftState == ShiftState.LOCK)
-            } else {
-                drawCentered(canvas, label, r)
-            }
-            if (useFrostKey && effGlass == 3) paint.clearShadowLayer()
-            paint.alpha = 255
-
-            // 꾹 누르기 후보가 있는 글자 키: 오른쪽 위에 작은 힌트 (키 둥글기가 커질수록 45° 대각선 안쪽으로 이동해 둥근 모서리 밖으로 벗어나지 않게 함)
-            if (key.type == KeyType.CHAR && key.hints.isNotEmpty() && key.hints[0].length <= 2) {
-                paint.color = theme.text
-                paint.alpha = 110
-                paint.textSize = labelRefPx(cell) * 0.24f * fontScale
-                paint.textAlign = Paint.Align.RIGHT
-                val effRad = radius.coerceAtMost(min(r.width(), r.height()) / 2f)
-                val diagInset = ((effRad - 6f * density).coerceAtLeast(0f) * 0.28f).coerceAtMost(min(r.width(), r.height()) * 0.14f)
-                canvas.drawText(
-                    key.hints[0],
-                    r.right - 5f * density - diagInset,
-                    r.top + paint.textSize + 3f * density + diagInset,
-                    paint,
-                )
-                paint.textAlign = Paint.Align.CENTER
-                paint.alpha = 255
+                if (cell.press != target) animating = true
             }
         }
-        if (nubLayer >= 0) drawNubCarved(canvas, nubLayer)
+        return animating
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        if (bgGlassOn || keyGlassOn) ensureFrostBitmaps()
+        val pressAnimating = advancePress()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && canvas.isHardwareAccelerated) drawCached(canvas)
+        else drawKeyboard(canvas, idle = false)
         for (i in 0 until pointers.size()) pointers.valueAt(i).popup?.let { drawPopup(canvas, it) }
         for (i in 0 until pointers.size()) {
             val p = pointers.valueAt(i)
@@ -1994,7 +1754,189 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         }
         message?.let { drawMessage(canvas, it) }
         if (undoMark) drawUndoMark(canvas)
-        if (pressAnimating) postInvalidateOnAnimation()      // 눌림 애니메이션이 끝날 때까지 다음 프레임 예약
+        if (pressAnimating && !pressFramePosted) {      // 눌림 애니메이션이 끝날 때까지 다음 프레임 예약 (저장해 둔 그림은 그대로)
+            pressFramePosted = true
+            postOnAnimation(pressFrame)
+        }
+    }
+
+    // ---------------------------------------------------------------- 저장해 둔 키보드 그림
+    // 키를 누를 때마다 유리 효과까지 키 40여 개를 매 프레임 새로 그리면 느려진다.
+    // 안 눌린 키보드 전체를 한 번 그려 GPU에 저장해 두고, 매 프레임은 그 그림 + 눌림이 움직이는 키 자리만 새로 그린다.
+    // 그림이 바뀌는 설정·상태 변화는 모두 invalidate()를 부르므로 그때 다시 그린다. 눌림만 바뀔 때는 [redrawPress]를 쓴다.
+
+    private var staticNode: android.graphics.RenderNode? = null
+    private var staticDirty = true
+    private var staticCells: List<Cell>? = null
+    private val regions = ArrayList<RectF>()
+    private val regionTmp = RectF()
+    private var pressFramePosted = false
+    private val pressFrame = Runnable { pressFramePosted = false; redrawPress() }
+
+    /** 저장해 둔 그림은 그대로 두고 화면만 다시 그린다 (눌림·말풍선·안내처럼 저장한 그림 위에 얹히는 것만 바뀔 때) */
+    private fun redrawPress() = invalidate(0, 0, width, height)
+
+    override fun invalidate() {
+        staticDirty = true
+        super.invalidate()
+    }
+
+    /** 키 [c]를 다시 그릴 때 덮어야 하는 자리: 터치 칸 + 그림자까지 (정수 픽셀로 맞춰 저장한 그림과 틈 없이 맞물리게) */
+    private fun regionOf(c: Cell, out: RectF) {
+        out.set(c.inner.left - 2f * density, c.inner.top - density, c.inner.right + 2f * density, c.inner.bottom + 5f * density)
+        out.union(c.rect)
+        out.set(kotlin.math.floor(out.left), kotlin.math.floor(out.top), kotlin.math.ceil(out.right), kotlin.math.ceil(out.bottom))
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun drawCached(canvas: Canvas) {
+        val w = width; val h = height
+        if (w <= 0 || h <= 0) return
+        val node = staticNode ?: android.graphics.RenderNode("keyboard").also {
+            it.setUseCompositingLayer(true, null)
+            staticNode = it
+        }
+        if (staticDirty || staticCells !== cells || node.width != w || node.height != h) {
+            node.setPosition(0, 0, w, h)
+            val rc = node.beginRecording(w, h)
+            try { drawKeyboard(rc, idle = true) } finally { node.endRecording() }
+            staticDirty = false
+            staticCells = cells
+        }
+        var n = 0
+        for (cell in cells) {
+            if (cell.press <= 0f) continue
+            if (regions.size <= n) regions.add(RectF())
+            regionOf(cell, regions[n++])
+        }
+        if (n == 0) { canvas.drawRenderNode(node); return }
+        canvas.save()
+        for (i in 0 until n) canvas.clipOutRect(regions[i])
+        canvas.drawRenderNode(node)
+        canvas.restore()
+        // 움직이는 키 자리: 겹치는 곳은 앞 자리에만 속하게 해서 한 번씩만 그린다
+        val nub = if (trackNub) nubCenter() else null
+        val nubReach = (NUB_R_DP * 1.15f + NUB_GAP_DP + 4f) * density
+        for (i in 0 until n) {
+            val r = regions[i]
+            canvas.save()
+            canvas.clipRect(r)
+            for (j in 0 until i) canvas.clipOutRect(regions[j])
+            drawBase(canvas)
+            val nubHere = nub != null && r.intersects(nub.x - nubReach, nub.y - nubReach, nub.x + nubReach, nub.y + nubReach)
+            val layer = if (nubHere) canvas.saveLayer(r, null) else -1
+            for (cell in cells) {
+                regionOf(cell, regionTmp)
+                if (RectF.intersects(regionTmp, r)) drawKey(canvas, cell, cell.press)
+            }
+            if (layer >= 0) drawNubCarved(canvas, layer)
+            canvas.restore()
+        }
+    }
+
+    /** 키 하나 (눌림 정도 [pressT] 0~1) */
+    private fun drawKey(canvas: Canvas, cell: Cell, pressT: Float) {
+        val key = cell.key
+        val isSpecial = key.type !in NORMAL_STYLE_TYPES || key.type == KeyType.VOICE      // 음성인식 키도 쉬프트·이모티콘 키와 같은 배경색
+        val idleColor = when {
+            key.type == KeyType.VOICE && voiceListening -> theme.accent
+            key.type == KeyType.SHIFT && shiftState != ShiftState.OFF -> theme.keyPressed
+            key.type == KeyType.ENTER -> theme.enterKey
+            // 규칙: 전체·복사·붙임 키는 쉬프트 등과 같은 기능키 색 (테마마다 다르게 보이지 않게)
+            key.type == KeyType.SPACE || key.type == KeyType.BACKSPACE || key.type == KeyType.SHIFT || key.type == KeyType.EMOJI || key.type == KeyType.VOICE ||
+                key.type in FN_TYPES ||
+                (keyboardLayout != Layouts.numberPad && cell.rect.top >= spaceRowTopPx() - 1f && (key.label == "," || key.label == ".")) ->
+                if (theme.spaceKey != 0) theme.spaceKey else theme.specialKey
+            isDigitKey(key) -> if (theme.spaceKey != 0) theme.spaceKey else theme.numberKey
+            isSpecial || cell.duplicate -> theme.specialKey
+            else -> theme.key
+        }
+        paint.color = withKeyOpacity(if (pressT > 0f) lerpColor(idleColor, theme.keyPressed, easeOut(pressT)) else idleColor)
+        // 눌림 피드백(ui-ux-pro-max: active scale 0.95~0.97): 누르는 순간 키가 살짝 작아져 즉각 반응이 보인다 (쉬프트는 크기 유지)
+        val r = if (pressT > 0.001f && key.type != KeyType.SHIFT) RectF(cell.inner).apply {
+            val k = PRESS_SCALE_INSET * easeOut(pressT)
+            inset(cell.inner.width() * k, cell.inner.height() * k)
+        } else cell.inner
+        val useFrostKey = keyGlassOn
+        val radius = keyRadiusFor(r, useFrostKey)
+        if (useFrostKey) {
+            drawFrostKey(canvas, r, radius, paint.color, false, pressT = easeOut(pressT))
+        } else if (theme.keyShadow) {
+            val keep = paint.color
+            paint.color = 0x26000000
+            canvas.drawRoundRect(r.left, r.top + 1.5f * density, r.right, r.bottom + 1.5f * density, radius, radius, paint)
+            paint.color = keep
+        }
+        if (!useFrostKey) canvas.drawRoundRect(r.left, r.top, r.right, r.bottom, radius, radius, paint)
+        if (theme.keyBorder != 0 && !useFrostKey) {
+            borderPaint.strokeWidth = density
+            borderPaint.color = theme.keyBorder
+            val h = density / 2f
+            canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
+        }
+        if (highlightKeyLabel != null && key.type == KeyType.CHAR && key.label == highlightKeyLabel) {
+            borderPaint.strokeWidth = 2.5f * density
+            borderPaint.color = theme.accent
+            val h = 1.25f * density
+            canvas.drawRoundRect(r.left + h, r.top + h, r.right - h, r.bottom - h, radius, radius, borderPaint)
+        }
+
+        // 스페이스바: 글자 대신 언어 표시. 나눠쓰기에서 스페이스바가 둘로 갈라져도 왼쪽에만 그린다
+        if (key.type == KeyType.SPACE) {
+            if (cell.rect.left < width / 2f) drawLanguageIndicator(canvas, r)
+            return
+        }
+        val label = when {
+            key.type == KeyType.SHIFT && shiftState == ShiftState.LOCK -> "⇪"
+            else -> key.labelFor(shiftState != ShiftState.OFF)
+        }
+        if (label.isEmpty()) return
+        paint.color = if (key.type == KeyType.VOICE && voiceListening) theme.onAccent else theme.text
+        val size = when {
+            key.type == KeyType.SPACE -> 0.26f
+            key.type in TOOLBAR_ACTION_TYPES -> 0.34f
+            isSpecial -> 0.30f
+            else -> 0.40f
+        }
+        // 글자 크기는 키 높이를 따르되, 줄이 높아진 자판(숫자 왼쪽·모아키)에서 글자가 너무 커지지 않게 기본 키 높이까지만
+        // 글자 크기는 키의 가로·세로 중 작은 쪽을 따른다 (높이는 기본 키 높이까지만, 가로는 1.35배로 환산). 기본 크기는 1dp 키웠다
+        paint.textSize = (labelRefPx(cell) * size * theme.textScale + LABEL_BONUS_DP * density) * fontScale
+        if (key.type in FN_TYPES || key.type == KeyType.VOICE || key.type == KeyType.EMOJI) {
+            paint.textSize *= 0.70f
+        }
+        if (key.type == KeyType.SPACE || cell.duplicate) paint.alpha = 140
+        if (useFrostKey && effGlass == 3) {
+            paint.setShadowLayer(1.6f * density, 0f, 0.9f * density, 0x48000000)
+        }
+        if (key.type == KeyType.EMOJI) {
+            icons.drawEmojiIcon(canvas, r, paint.textSize, paint.color)
+        } else if (key.type == KeyType.VOICE) {
+            icons.drawMicIcon(canvas, r, paint.textSize, paint.color)
+        } else if (key.type == KeyType.SHIFT) {
+            icons.drawShiftIcon(canvas, r, paint.textSize, paint.color, shiftState == ShiftState.LOCK)
+        } else {
+            drawCentered(canvas, label, r)
+        }
+        if (useFrostKey && effGlass == 3) paint.clearShadowLayer()
+        paint.alpha = 255
+
+        // 꾹 누르기 후보가 있는 글자 키: 오른쪽 위에 작은 힌트 (키 둥글기가 커질수록 45° 대각선 안쪽으로 이동해 둥근 모서리 밖으로 벗어나지 않게 함)
+        if (key.type == KeyType.CHAR && key.hints.isNotEmpty() && key.hints[0].length <= 2) {
+            paint.color = theme.text
+            paint.alpha = 110
+            paint.textSize = labelRefPx(cell) * 0.24f * fontScale
+            paint.textAlign = Paint.Align.RIGHT
+            val effRad = radius.coerceAtMost(min(r.width(), r.height()) / 2f)
+            val diagInset = ((effRad - 6f * density).coerceAtLeast(0f) * 0.28f).coerceAtMost(min(r.width(), r.height()) * 0.14f)
+            canvas.drawText(
+                key.hints[0],
+                r.right - 5f * density - diagInset,
+                r.top + paint.textSize + 3f * density + diagInset,
+                paint,
+            )
+            paint.textAlign = Paint.Align.CENTER
+            paint.alpha = 255
+        }
     }
 
     /**
@@ -2274,7 +2216,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         // 팝업이 열린 상태: 선택 항목만 갱신
         p.popup?.let {
             updateSelection(p, it, x, y)
-            invalidate()
+            redrawPress()
             return
         }
         // 스페이스바: 좌우로 충분히 밀면 한/영 전환 (한 제스처에 1회)
@@ -2319,7 +2261,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
                     p.swipeDoubleDone = true
                     p.cancelTimers()                 // 꾹 누르기(기호 말풍선)는 취소
                     haptics?.tick()
-                    invalidate()
+                    redrawPress()
                 }
                 return
             }
@@ -2342,10 +2284,10 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return com.mbt.keyboard.hangul.Jamo.DOUBLE[key.output[0]]
     }
 
-    /** 글자 자판의 숫자 키 (숫자·전화번호 키패드의 큰 숫자 키는 제외) */
     /** 키 글자 크기의 기준 길이: 키 높이(기본 키 높이까지)와 가로×[LABEL_WIDTH_FACTOR] 중 작은 쪽 */
     private fun labelRefPx(cell: Cell) = min(min(cell.rect.height(), keyHeightPx), cell.rect.width() * LABEL_WIDTH_FACTOR)
 
+    /** 글자 자판의 숫자 키 (숫자·전화번호 키패드의 큰 숫자 키는 제외) */
     private fun isDigitKey(key: Key) =
         key.type == KeyType.CHAR && key.label.length == 1 && key.label[0].isDigit() &&
             keyboardLayout?.id.let { it != Layouts.NUM && it != Layouts.PHONE }
@@ -2399,7 +2341,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         if (v != p.moaVowel) {
             p.moaVowel = v
             if (v != null) { p.cancelTimers(); haptics?.tick() }   // 긋기 시작하면 꾹 누르기(기호 말풍선)는 취소
-            invalidate()
+            redrawPress()
         }
     }
 
@@ -2417,15 +2359,29 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
      * 글자 키 줄 가운데쯤의 줄 경계 y, 그 윗줄에서 가로 중앙에 가장 가까운 키 사이 틈 x. 글자 키가 없으면 null
      */
     private fun nubCenter(): PointF? {
+        // 기준점은 키 배치(cells)로만 정해지므로 배치가 바뀔 때만 다시 계산한다 (그리기·터치마다 정렬하지 않게)
+        if (nubBaseCells !== cells) {
+            nubBaseCells = cells
+            nubBaseOk = computeNubBase()
+        }
+        return if (nubBaseOk) setNubPt(nubBaseX, nubBaseY) else null
+    }
+
+    private var nubBaseCells: List<Cell>? = null
+    private var nubBaseOk = false
+    private var nubBaseX = 0f
+    private var nubBaseY = 0f
+
+    private fun computeNubBase(): Boolean {
         val letters = cells.filter { it.key.type == KeyType.CHAR && !it.duplicate }
-        if (letters.isEmpty()) return null
+        if (letters.isEmpty()) return false
         val rows = letters.groupBy { Math.round(it.inner.top) }.toSortedMap().values.map { row -> row.sortedBy { it.inner.left } }
         var l = Float.MAX_VALUE; var r = -Float.MAX_VALUE
         for (c in letters) { l = min(l, c.inner.left); r = max(r, c.inner.right) }
         val midX = (l + r) / 2f
         if (rows.size < 2) {
-            val row = rows[0]
-            return setNubPt(midX, row.first().inner.centerY())
+            nubBaseX = midX; nubBaseY = rows[0].first().inner.centerY()
+            return true
         }
         // 3줄이면 가운데 줄과 아래 줄 사이(G·H·B), 그 외엔 첫 두 줄 사이
         val upperIdx = if (rows.size >= 3) 1 else 0
@@ -2439,7 +2395,8 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             val d = abs(gx - midX)
             if (d < bestD) { bestD = d; bestX = gx }
         }
-        return setNubPt(bestX, y)
+        nubBaseX = bestX; nubBaseY = y
+        return true
     }
 
     /** 빨콩 터치: 길게 누르기 전에 움직이면 취소, 활성화 뒤에는 미는 방향으로 커서 이동 */
@@ -2562,7 +2519,7 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         val pop = p.popup
         p.cell = null
         p.popup = null
-        if (pop != null) invalidate() else invalidateCell(cell)
+        if (pop != null) redrawPress() else invalidateCell(cell)
 
         val shiftWasHeld = p.shiftHeld
         if (shiftWasHeld) {
@@ -2688,20 +2645,32 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     /** 공통 외관·배치 설정(Prefs)을 키보드 뷰에 한 번에 반영한다 (미리보기·편집 화면 중복 제거) */
     fun applyAppearancePrefs(ctx: Context) {
         theme = KeyboardTheme.current(ctx)
-        numberLeft = com.mbt.keyboard.settings.Prefs.numberKeysLeft(ctx)
-        leftNumberDarkStrength = com.mbt.keyboard.settings.Prefs.leftNumberDarkPercent(ctx) / 100f
-        fontScale = com.mbt.keyboard.settings.Prefs.fontScalePercent(ctx) / 100f
-        keyOpacity = com.mbt.keyboard.settings.Prefs.keyOpacityPercent(ctx) / 100f
-        bgOpacity = com.mbt.keyboard.settings.Prefs.bgOpacityPercent(ctx) / 100f
-        glassType = com.mbt.keyboard.settings.Prefs.glassType(ctx)
-        keyGlassStrength = com.mbt.keyboard.settings.Prefs.keyGlassStrengthPercent(ctx) / 100f
-        bgGlassStrength = com.mbt.keyboard.settings.Prefs.bgGlassStrengthPercent(ctx) / 100f
-        keyRadiusDp = com.mbt.keyboard.settings.Prefs.keyRadiusDp(ctx).toFloat()
-        bgRadiusDp = com.mbt.keyboard.settings.Prefs.bgRadiusDp(ctx).toFloat()
         splitDuplicate = com.mbt.keyboard.settings.Prefs.splitDuplicateKeys(ctx)
-        trackNub = com.mbt.keyboard.settings.Prefs.trackNubEnabled(ctx)
-        nubSensPct = com.mbt.keyboard.settings.Prefs.nubSens(ctx)
-        nubVelocity = com.mbt.keyboard.settings.Prefs.nubVelocityMode(ctx)
+        applyViewPrefs(ctx)
+    }
+
+    /**
+     * 키보드 화면에 바로 반영되는 설정을 한곳에서 읽는다 (실제 키보드와 설정 미리보기가 같이 쓴다).
+     * 테마·갈라진 자판 복제 키는 키보드에서 따로 맞추므로 여기 없다. 목록은 [com.mbt.keyboard.settings.Prefs.VIEW_PREF_KEYS]와 맞출 것
+     */
+    fun applyViewPrefs(ctx: Context) {
+        val P = com.mbt.keyboard.settings.Prefs
+        longPressMs = P.longPressMs(ctx)
+        repeatIntervalMs = Timing.repeatIntervalMs(P.repeatCps(ctx))
+        swipeDouble = P.singleSwipeDouble(ctx)
+        numberLeft = P.numberKeysLeft(ctx)
+        leftNumberDarkStrength = P.leftNumberDarkPercent(ctx) / 100f
+        fontScale = P.fontScalePercent(ctx) / 100f
+        keyOpacity = P.keyOpacityPercent(ctx) / 100f
+        bgOpacity = P.bgOpacityPercent(ctx) / 100f
+        glassType = P.glassType(ctx)
+        keyGlassStrength = P.keyGlassStrengthPercent(ctx) / 100f
+        bgGlassStrength = keyGlassStrength                  // 유리 강도는 키·배경 같은 값 하나
+        keyRadiusDp = P.keyRadiusDp(ctx).toFloat()
+        bgRadiusDp = P.bgRadiusDp(ctx).toFloat()
+        trackNub = P.trackNubEnabled(ctx)
+        nubSensPct = P.nubSens(ctx)
+        nubVelocity = P.nubVelocityMode(ctx)
         reloadNubOffset()
     }
 
@@ -2723,7 +2692,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
     }
 
     private companion object {
-        /** 갈라진 자판의 복제 키 가로 비중 (원래 키는 1) */
         /** 왼쪽 세로 띠(숫자 2열)가 줄 폭에서 차지하는 비율 */
         const val SIDE_STRIP_FRACTION = 0.19f
         val FN_TYPES = setOf(KeyType.SELECT_ALL, KeyType.COPY, KeyType.PASTE)
@@ -2766,10 +2734,6 @@ return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
             Blob(0.12f, 0.10f, 0.38f, 0xE6FFFFFF.toInt()), Blob(0.90f, 0.85f, 0.50f, 0xF2E1D3FF.toInt()),
             Blob(0.50f, 0.50f, 0.30f, 0x99FFB6D8.toInt()),
         )
-
-        /** 오로라: 밤하늘에 청록·보라·파랑 빛 */
-
-        /** 민트 소다: 시원한 민트·하늘빛 */
 
         /** 딥 네이비: 어두운 남색에 보랏빛·청록빛 */
         private val NAVY_BLOBS = listOf(

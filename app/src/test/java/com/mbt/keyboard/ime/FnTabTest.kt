@@ -479,7 +479,7 @@ class FrostFadeTest {
     }
 
     @Test fun otherThemesAreUnchanged() {
-        Prefs.setBgGlassStrengthPercent(ctx, 0)
+        Prefs.setKeyGlassStrengthPercent(ctx, 0)          // 유리 강도는 키·배경 하나
         val d = ctx.resources.displayMetrics.density
         val (content, tabH, _) = insetsFor(com.mbt.keyboard.ime.KeyboardThemes.SYSTEM, tab = true)
         assertEquals(tabH.toFloat(), content.toFloat(), 1.5f)           // 탭 높이만큼만

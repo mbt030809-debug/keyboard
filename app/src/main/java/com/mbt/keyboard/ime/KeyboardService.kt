@@ -63,9 +63,6 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private var layoutId = Layouts.KOS
     private val shift = ShiftController()
 
-    /** 설정 화면에서 바꾸는 입력 타이밍 */
-
-    /** 연타 변환 판정용: 직전에 친 자모 키와 시각 */
     /** 지운 글자 기록 (지우기 키를 왼쪽으로 밀면 되돌린다) */
     private val deletions = DeletionHistory()
     private var lastBackspaceTime = 0L
@@ -82,6 +79,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onCreate() {
         setTheme(R.style.Theme_MbtKeyboard_Ime)
         super.onCreate()
+        Prefs.dropObsoleteKeys(this)       // 지금은 안 쓰는 옛 설정 값 정리 (읽는 곳이 없어 화면·동작은 그대로)
         layoutId = Prefs.koreanLayout(this)
         haptics = Haptics(this)
         voice = VoiceInput(this, voiceCallback)
@@ -95,7 +93,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** SharedPreferences는 리스너를 약하게만 잡으므로 필드로 들고 있어야 한다 */
     private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (::host.isInitialized && (key == Prefs.KEY_THEME || key == Prefs.KEY_TEXT_COLOR)) applyTheme()
-        if (::view.isInitialized && (key == Prefs.KEY_DOUBLE_TAP_MS || key == Prefs.KEY_LONG_PRESS_MS || key == Prefs.KEY_REPEAT_CPS || key == Prefs.KEY_SWIPE_DOUBLE || key == Prefs.KEY_TRACK_NUB || key == Prefs.KEY_NUB_SENS || key?.startsWith("nub_") == true || key == Prefs.KEY_NUMBER_LEFT || key == Prefs.KEY_LEFT_NUMBER_DARK_PCT || key == Prefs.KEY_SYMBOL_OVERRIDES || key == Prefs.KEY_FONT_SCALE || key == Prefs.KEY_FN_TAB || key == Prefs.KEY_FN_TAB_ALPHA || key == Prefs.KEY_KEY_OPACITY || key == Prefs.KEY_BG_OPACITY || key == Prefs.KEY_GLASS_TYPE || key == Prefs.KEY_KEY_GLASS_STRENGTH || key == Prefs.KEY_BG_GLASS_STRENGTH || key == Prefs.KEY_KEY_RADIUS_DP || key == Prefs.KEY_BG_RADIUS_DP)) loadTimings()
+        if (::view.isInitialized && Prefs.isViewPrefKey(key)) loadTimings()
         if (::view.isInitialized && key != null && (key.startsWith("geo_") || key == "split_on_large_screen" || key == Prefs.KEY_SPLIT_DUP)) {
             updateSplit(resources.configuration)
             applyGeometry(resources.configuration)
@@ -223,24 +221,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     /** 설정 화면에서 바꾼 입력 타이밍(멈춤 기준, 꾹 누르기 시간)을 반영 */
     private fun loadTimings(refresh: Boolean = true) {
         doubleTap.windowMs = Prefs.doubleTapMs(this)
-        view.longPressMs = Prefs.longPressMs(this)
-        view.repeatIntervalMs = Timing.repeatIntervalMs(Prefs.repeatCps(this))
-        view.swipeDouble = Prefs.singleSwipeDouble(this)
-        view.trackNub = Prefs.trackNubEnabled(this)
-        view.nubSensPct = Prefs.nubSens(this)
-        view.nubVelocity = Prefs.nubVelocityMode(this)
-        view.reloadNubOffset()
-        view.numberLeft = Prefs.numberKeysLeft(this)
-        view.leftNumberDarkStrength = Prefs.leftNumberDarkPercent(this) / 100f
+        view.applyViewPrefs(this)                       // 화면에 반영되는 설정은 미리보기와 같은 한 곳에서
         view.symbolOverrides = Prefs.symbolOverrides(this)
-        view.fontScale = Prefs.fontScalePercent(this) / 100f
-        view.keyOpacity = Prefs.keyOpacityPercent(this) / 100f
-        view.bgOpacity = Prefs.bgOpacityPercent(this) / 100f
-        view.glassType = Prefs.glassType(this)
-        view.keyGlassStrength = Prefs.keyGlassStrengthPercent(this) / 100f
-        view.bgGlassStrength = Prefs.bgGlassStrengthPercent(this) / 100f
-        view.keyRadiusDp = Prefs.keyRadiusDp(this).toFloat()
-        view.bgRadiusDp = Prefs.bgRadiusDp(this).toFloat()
         if (!refresh) return
         refreshFnTab()
         applyWindowBlur()
@@ -839,14 +821,14 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         consumeShift()
     }
 
+    /** 연타로 변환(ㄱ→ㄲ, ㅏ→ㅑ)하는 키인가. 단모음 개선판을 켜면 그 키들은 밀어서 입력하므로 연타 변환을 쓰지 않는다 */
+    internal fun usesTapConversion(jamo: Char) = !(Prefs.singleSwipeDouble(this) && jamo in Jamo.DOUBLE)
+
     /**
      * 단모음 자판: 같은 키를 [DoubleTapDetector.windowMs](설정) 안에 다시 치면 마지막 자모를 변환 (ㄱ→ㄲ, ㅏ→ㅑ).
      * 변환 후 같은 키를 또 치면 새 글자로 취급 (3연타는 변환 연쇄 없음).
      * @return 변환했으면 true
      */
-    /** 연타로 변환(ㄱ→ㄲ, ㅏ→ㅑ)하는 키인가. 단모음 개선판을 켜면 그 키들은 밀어서 입력하므로 연타 변환을 쓰지 않는다 */
-    internal fun usesTapConversion(jamo: Char) = !(Prefs.singleSwipeDouble(this) && jamo in Jamo.DOUBLE)
-
     private fun tryDoubleTap(text: String, now: Long): Boolean {
         if (doubleTap.isDouble(text, now)) {
             val out = composer.doubleTap(text[0])
@@ -891,7 +873,6 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         lastBackspaceTime = now
     }
 
-    /** 지우기 키를 왼쪽으로 밀었다: 지운 글자를 커서 자리에 되살린다 */
     /** 모아키: 자음을 누른 채 밀어 모음까지 한 번에 입력 (예: ㄱ + ㅏ → 가) */
     override fun onMoaki(key: Key, vowel: Char) {
         lastEditTime = SystemClock.uptimeMillis()
@@ -907,6 +888,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         refreshAutoCaps()
     }
 
+    /** 지우기 키를 왼쪽으로 밀었다: 지운 글자를 커서 자리에 되살린다 */
     override fun onUndoDelete() {
         abortVoice()
         // 이 제스처의 첫 터치가 새로 만든 삭제도 같이 되돌리고, 그 앞에 지웠던 것 하나를 더 되살린다

@@ -176,7 +176,7 @@ class SettingsActivity : AppCompatActivity() {
         valueKeyGlass.text = strengthText(Prefs.keyGlassStrengthPercent(this))
         sliderKeyGlass.addOnChangeListener { _, value, fromUser ->
             valueKeyGlass.text = strengthText(value.toInt())
-            if (fromUser) { Prefs.setKeyGlassStrengthPercent(this, value.toInt()); Prefs.setBgGlassStrengthPercent(this, value.toInt()) }
+            if (fromUser) Prefs.setKeyGlassStrengthPercent(this, value.toInt())
         }
 
         val sliderLeftNumDark = findViewById<Slider>(R.id.sliderLeftNumberDark)

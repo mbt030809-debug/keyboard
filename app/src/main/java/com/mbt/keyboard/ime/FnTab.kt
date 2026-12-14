@@ -109,7 +109,7 @@ class FnTab(context: Context, private val src: KeyboardView) : View(context) {
                 canvas.clipPath(plate)
                 src.drawFrostTabSurface(canvas, w, h, rlb, rrb)
                 canvas.restore()
-                if (src.effectiveGlassType != 3 && src.effectiveGlassType != 4) {
+                if (src.effectiveGlassType != 3) {
                     canvas.save()
                     if (docked) {
                         canvas.clipOutRect(1.5f * d, clipBottom - 1.2f * d, w - 1.5f * d, h + 2f)

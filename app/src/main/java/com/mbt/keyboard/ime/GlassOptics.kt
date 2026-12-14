@@ -1,20 +1,29 @@
 package com.mbt.keyboard.ime
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 
-/** 글래스 테마 키·판의 입체 광학 효과 (볼록 돔, 무광 필로우). KeyboardView에서 떼어 냄: 동작은 그대로 */
+/** 글래스 테마 키·판의 입체 광학 효과 (3D 볼록 돔). KeyboardView에서 떼어 냄: 동작은 그대로 */
 internal class GlassOptics(
     private val density: Float,
     private val glassPaint: Paint,
     private val gradients: GradientCache,
 ) {
     private val domeClipPath = Path()
+    // 키마다 매 프레임 부르므로 새로 만들지 않고 재사용한다
+    private val radii = FloatArray(8)
+    private val topRect = RectF()
+    private val topPath = Path()
+    private val botRect = RectF()
+    private val botPath = Path()
+
+    private fun radii(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float, g: Float, h: Float): FloatArray {
+        radii[0] = a; radii[1] = b; radii[2] = c; radii[3] = d; radii[4] = e; radii[5] = f; radii[6] = g; radii[7] = h
+        return radii
+    }
 
     /**
      * 3D 볼록 카보숑 유리 광학 효과 (19169.jpg 기준):
@@ -37,11 +46,7 @@ internal class GlassOptics(
         if (s <= 0.01f || r.width() <= 4f || r.height() <= 4f) return
 
         domeClipPath.rewind()
-        domeClipPath.addRoundRect(
-            r,
-            floatArrayOf(radTL, radTL, radTR, radTR, radBR, radBR, radBL, radBL),
-            Path.Direction.CW,
-        )
+        domeClipPath.addRoundRect(r, radii(radTL, radTL, radTR, radTR, radBR, radBR, radBL, radBL), Path.Direction.CW)
 
         canvas.save()
         canvas.clipPath(domeClipPath)
@@ -94,14 +99,13 @@ internal class GlassOptics(
         val maxTopReach = if (isPlate && dh < 90f * density) innerH * 0.85f else innerH * 0.55f
         val topReach = maxOf(innerH * (if (isPlate) 0.28f else 0.36f), domeArchRx + 2f * density).coerceAtMost(maxTopReach)
         val topFadeRy = minOf(topReach * 0.45f, (topReach - domeArchRx).coerceAtLeast(0f))
-        val topRect = RectF(innerL, topY0, innerR, topY0 + topReach)
-        val topPath = Path().apply {
-            addRoundRect(
-                topRect,
-                floatArrayOf(domeArchRx, domeArchRx, domeArchRx, domeArchRx, domeArchRx * 0.85f, topFadeRy, domeArchRx * 0.85f, topFadeRy),
-                Path.Direction.CW,
-            )
-        }
+        topRect.set(innerL, topY0, innerR, topY0 + topReach)
+        topPath.rewind()
+        topPath.addRoundRect(
+            topRect,
+            radii(domeArchRx, domeArchRx, domeArchRx, domeArchRx, domeArchRx * 0.85f, topFadeRy, domeArchRx * 0.85f, topFadeRy),
+            Path.Direction.CW,
+        )
         glassPaint.shader = gradients.linear(
             0f, topY0, 0f, topY0 + topReach,
             intArrayOf(
@@ -128,14 +132,13 @@ internal class GlassOptics(
         val botArchRx = botCurv
         val botReach = maxOf(innerH * (if (isPlate) 0.20f else 0.28f), botArchRx + 2f * density).coerceAtMost(innerH * 0.45f)
         val botFadeRy = minOf(botReach * 0.45f, (botReach - botArchRx).coerceAtLeast(0f))
-        val botRect = RectF(innerL, botY0 - botReach, innerR, botY0)
-        val botPath = Path().apply {
-            addRoundRect(
-                botRect,
-                floatArrayOf(botArchRx * 0.85f, botFadeRy, botArchRx * 0.85f, botFadeRy, botArchRx, botArchRx, botArchRx, botArchRx),
-                Path.Direction.CW,
-            )
-        }
+        botRect.set(innerL, botY0 - botReach, innerR, botY0)
+        botPath.rewind()
+        botPath.addRoundRect(
+            botRect,
+            radii(botArchRx * 0.85f, botFadeRy, botArchRx * 0.85f, botFadeRy, botArchRx, botArchRx, botArchRx, botArchRx),
+            Path.Direction.CW,
+        )
         glassPaint.shader = gradients.linear(
             0f, botY0 - botReach, 0f, botY0,
             intArrayOf(
@@ -152,111 +155,6 @@ internal class GlassOptics(
 
         canvas.restore()
         glassPaint.shader = null
-    }
-
-    private var cachedMatteNoiseShader: BitmapShader? = null
-    private fun matteNoiseShader(): BitmapShader {
-        cachedMatteNoiseShader?.let { return it }
-        val sz = 128
-        val bmp = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888)
-        val px = IntArray(sz * sz)
-        var seed = 0x5A17C391.toInt()
-        for (i in px.indices) {
-            seed = seed * 1664525 + 1013904223
-            val v = (seed ushr 24) and 0xFF
-            // 순수 빛 표현 원칙: 검정 입자 없이 흰색 실리카 미세 입자만 0~20 알파로 분포
-            val a = (v * 34) / 255
-            px[i] = (a shl 24) or 0xFFFFFF
-        }
-        bmp.setPixels(px, 0, sz, 0, 0, sz, sz)
-        return BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also { cachedMatteNoiseShader = it }
-    }
-
-    /**
-     * 무광(프로스티드 젖빛 3D) 유리 효과:
-     * 날카로운 거울 반사선 대신 부드러운 필로우 베벨(가장자리 입체 확산) + 미세 실리카 입자 + 새틴 림.
-     */
-    fun drawMattePillowOptics(
-        canvas: Canvas,
-        r: RectF,
-        radTL: Float,
-        radTR: Float = radTL,
-        radBR: Float = radTL,
-        radBL: Float = radTL,
-        strength: Float,
-        isPlate: Boolean = false,
-        skipBottom: Boolean = false,
-    ) {
-        val s = strength.coerceIn(0f, 1f)
-        if (s <= 0.01f || r.width() <= 4f || r.height() <= 4f) return
-
-        domeClipPath.rewind()
-        domeClipPath.addRoundRect(
-            r,
-            floatArrayOf(radTL, radTL, radTR, radTR, radBR, radBR, radBL, radBL),
-            Path.Direction.CW,
-        )
-
-        canvas.save()
-        canvas.clipPath(domeClipPath)
-
-        // 1. 미세 실리카 입자 질감 (순수 흰색 노이즈)
-        glassPaint.style = Paint.Style.FILL
-        glassPaint.color = 0xFFFFFFFF.toInt()
-        glassPaint.alpha = (s * (if (isPlate) 220f else 240f)).toInt().coerceIn(0, 255)
-        glassPaint.shader = matteNoiseShader()
-        canvas.drawRect(r, glassPaint)
-        glassPaint.alpha = 255
-        glassPaint.shader = null
-
-        // 2. 부드러운 3D 필로우 베벨 (좌상단 광원 방향이 은은하게 솟아오른 젖빛 입체 테두리)
-        val pillowW = (if (isPlate) 20.0f else 8.5f) * density
-        glassPaint.style = Paint.Style.STROKE
-        glassPaint.strokeWidth = pillowW
-        glassPaint.shader = gradients.linear(
-            r.left, r.top, r.right, r.bottom,
-            intArrayOf(
-                scaleAlpha(((if (isPlate) 0x5A else 0x4E) shl 24) or 0xFFFFFF, s),
-                scaleAlpha(((if (isPlate) 0x1A else 0x20) shl 24) or 0xFFFFFF, s),
-                scaleAlpha(((if (isPlate) 0x10 else 0x14) shl 24) or 0xFFFFFF, s),
-                scaleAlpha(((if (isPlate) 0x32 else 0x30) shl 24) or 0xFFFFFF, s),
-            ),
-            floatArrayOf(0f, 0.35f, 0.72f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(domeClipPath, glassPaint)
-
-        // 3. 안쪽 2차 새틴 베벨 (가장자리에서 부드럽게 감기는 입체감)
-        glassPaint.strokeWidth = (if (isPlate) 7.5f else 3.6f) * density
-        glassPaint.shader = gradients.linear(
-            r.left, r.top, r.right, r.bottom,
-            intArrayOf(
-                scaleAlpha(((if (isPlate) 0x68 else 0x5C) shl 24) or 0xFFFFFF, s),
-                scaleAlpha(((if (isPlate) 0x22 else 0x28) shl 24) or 0xFFFFFF, s),
-                scaleAlpha(((if (isPlate) 0x40 else 0x3E) shl 24) or 0xFFFFFF, s),
-            ),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(domeClipPath, glassPaint)
-
-        // 4. 바깥 0dp 새틴 무광 테두리 림 (거울처럼 날카롭지 않고 은은한 젖빛 윤곽)
-        glassPaint.strokeWidth = (if (isPlate) 1.6f else 1.2f) * density
-        glassPaint.shader = gradients.linear(
-            r.left, r.top, r.right, r.bottom,
-            intArrayOf(
-                scaleAlpha(0x88FFFFFF.toInt(), s),
-                scaleAlpha(0x46FFFFFF, s),
-                scaleAlpha(0x62FFFFFF, s),
-            ),
-            floatArrayOf(0f, 0.52f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(domeClipPath, glassPaint)
-
-        canvas.restore()
-        glassPaint.shader = null
-        glassPaint.style = Paint.Style.FILL
     }
 }
 

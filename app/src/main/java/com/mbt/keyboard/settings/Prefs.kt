@@ -344,7 +344,36 @@ object Prefs {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putString(KEY_KOREAN, id).apply()
     }
 
-    private val OBSOLETE_KEYS = setOf("mirror_strength_pct", "mirror_reflection_enabled", "tab_glass_strength_pct")
+    /**
+     * 지금은 쓰지 않는 옛 설정 값: 내보내기·불러오기에서 빼고, 키보드가 켜질 때 한 번 지운다.
+     * 읽는 곳이 없는 값이라 지워도 화면·동작은 그대로다.
+     * (배경 유리 강도는 키 유리 강도 하나로 합쳤다. refract_*는 3D 굴절 세부 조절이 고정값이 되며 남은 것)
+     */
+    private val OBSOLETE_KEYS = setOf(
+        "mirror_strength_pct", "mirror_reflection_enabled", "tab_glass_strength_pct",
+        "bg_glass_strength_pct", "refract_gain_pct", "refract_band_dp", "refract_ca_dp",
+    )
+
+    /** 남아 있는 옛 설정 값을 지운다 (있을 때만 저장) */
+    fun dropObsoleteKeys(context: Context) {
+        val p = prefs(context)
+        val stale = OBSOLETE_KEYS.filter { p.contains(it) }
+        if (stale.isEmpty()) return
+        val ed = p.edit()
+        stale.forEach { ed.remove(it) }
+        ed.apply()
+    }
+
+    /**
+     * 키보드 화면(KeyboardView)에 바로 반영되는 설정들. 이 중 하나가 바뀌면 켜져 있는 키보드가 다시 읽는다
+     * (빨콩 위치처럼 nub_로 시작하는 값도 포함)
+     */
+    val VIEW_PREF_KEYS: Set<String> = setOf(
+        KEY_DOUBLE_TAP_MS, KEY_LONG_PRESS_MS, KEY_REPEAT_CPS, KEY_SWIPE_DOUBLE, KEY_TRACK_NUB, KEY_NUB_SENS,
+        KEY_NUMBER_LEFT, KEY_LEFT_NUMBER_DARK_PCT, KEY_SYMBOL_OVERRIDES, KEY_FONT_SCALE, KEY_FN_TAB, KEY_FN_TAB_ALPHA,
+        KEY_KEY_OPACITY, KEY_BG_OPACITY, KEY_GLASS_TYPE, KEY_KEY_GLASS_STRENGTH, KEY_KEY_RADIUS_DP, KEY_BG_RADIUS_DP,
+    )
+    fun isViewPrefKey(key: String?): Boolean = key != null && (key in VIEW_PREF_KEYS || key.startsWith("nub_"))
 
     /** 모든 설정과 상용문구를 JSON 문자열로 내보낸다 */
     fun exportJson(context: Context): String {
@@ -420,7 +449,6 @@ fun bgRadiusDp(context: Context): Int =
 fun setBgRadiusDp(context: Context, dp: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putInt(KEY_BG_RADIUS_DP, dp.coerceIn(KEY_RADIUS_MIN, KEY_RADIUS_MAX)).apply()
-const val KEY_BG_GLASS_STRENGTH = "bg_glass_strength_pct"
 
 fun textColor(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_TEXT_COLOR, 0)
@@ -429,31 +457,25 @@ fun setTextColor(context: Context, color: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
         .putInt(KEY_TEXT_COLOR, color).apply()
     
+
+/** 유리 종류. 옛 종류(일반·리드·무광)는 맑은 유리로 통합해 읽는다 */
 fun glassType(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_GLASS_TYPE, GLASS_BLUR)
-    .coerceIn(GLASS_NORMAL, GLASS_NONE)
-    .let { if (it == GLASS_NORMAL || it == GLASS_REED || it == GLASS_MATTE) GLASS_BLUR else it }   // 옛 종류는 맑은 유리로 통합
+        .coerceIn(GLASS_NORMAL, GLASS_NONE)
+        .let { if (it == GLASS_NORMAL || it == GLASS_REED || it == GLASS_MATTE) GLASS_BLUR else it }
 
-    fun setGlassType(context: Context, type: Int) =
+fun setGlassType(context: Context, type: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-    .putInt(KEY_GLASS_TYPE, type.coerceIn(GLASS_NORMAL, GLASS_NONE)).apply()
-    
+        .putInt(KEY_GLASS_TYPE, type.coerceIn(GLASS_NORMAL, GLASS_NONE)).apply()
+
+/** 유리 강도 (키와 배경이 같은 값을 쓴다) */
 fun keyGlassStrengthPercent(context: Context): Int =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_KEY_GLASS_STRENGTH, 65)
-    .coerceIn(0, 100)
-    
+        .coerceIn(0, 100)
+
 fun setKeyGlassStrengthPercent(context: Context, pct: Int) =
     context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-    .putInt(KEY_KEY_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
-    
-
-fun bgGlassStrengthPercent(context: Context): Int =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(KEY_BG_GLASS_STRENGTH, 65)
-    .coerceIn(0, 100)
-    
-fun setBgGlassStrengthPercent(context: Context, pct: Int) =
-    context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
-    .putInt(KEY_BG_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
+        .putInt(KEY_KEY_GLASS_STRENGTH, pct.coerceIn(0, 100)).apply()
 
 const val KEY_LEFT_NUMBER_DARK_PCT = "left_number_dark_pct"
 

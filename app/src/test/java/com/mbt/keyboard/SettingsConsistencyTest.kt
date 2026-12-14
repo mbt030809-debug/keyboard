@@ -60,4 +60,16 @@ class SettingsConsistencyTest {
         assertFalse(exported.contains("mirror_strength_pct"))
         assertEquals(115, Prefs.fontScalePercent(ctx))
     }
+
+    @Test fun obsoleteKeysAreDroppedAtStartWithoutTouchingOtherSettings() {
+        Prefs.setKeyGlassStrengthPercent(ctx, 40)
+        Prefs.setFontScalePercent(ctx, 110)
+        ctx.getSharedPreferences(Prefs.FILE, android.content.Context.MODE_PRIVATE).edit()
+            .putInt("refract_gain_pct", 128).putInt("bg_glass_strength_pct", 40).apply()
+        Prefs.dropObsoleteKeys(ctx)
+        val p = ctx.getSharedPreferences(Prefs.FILE, android.content.Context.MODE_PRIVATE)
+        assertFalse(p.contains("refract_gain_pct") || p.contains("bg_glass_strength_pct"))
+        assertEquals(40, Prefs.keyGlassStrengthPercent(ctx))
+        assertEquals(110, Prefs.fontScalePercent(ctx))
+    }
 }
