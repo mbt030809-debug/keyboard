@@ -24,6 +24,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.mbt.keyboard.hangul.HangulComposer
 import com.mbt.keyboard.hangul.Jamo
+import com.mbt.keyboard.hangul.TypoGuard
 import com.mbt.keyboard.layout.Key
 import com.mbt.keyboard.layout.KeyType
 import com.mbt.keyboard.layout.Layouts
@@ -153,6 +154,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     override fun onCreateInputView(): View {
         view = KeyboardView(this).also {
             it.listener = this
+            it.typoAdvisor = ::typoHints
             it.haptics = haptics
             it.keyboardLayout = Layouts.byId(layoutId)
         }
@@ -819,6 +821,22 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
             currentInputConnection?.commitText(text, 1)
         }
         consumeShift()
+    }
+
+    /**
+     * 오타 줄이기: 이 자모 키를 지금 치면 다음 차례로 그럴듯한지(PRED) 한글 규칙상 어색한지(BAD).
+     * 조합 엔진은 건드리지 않고 사본으로 미리 본다 (연타 변환 여부도 같은 기준으로)
+     */
+    internal fun typoHints(key: Key): Int {
+        val lay = layout
+        if (!lay.hangul || lay.moaki) return 0
+        val text = key.outputFor(shift.state != ShiftState.OFF)
+        if (text.length != 1 || !Jamo.isJamo(text[0])) return 0
+        val jamo = text[0]
+        val dbl = lay.doubleTap && usesTapConversion(jamo) &&
+            jamo in Jamo.DOUBLE && composer.pending.lastOrNull() == jamo &&
+            doubleTap.isDouble(text, SystemClock.uptimeMillis())
+        return TypoGuard.hints(composer, jamo, dbl)
     }
 
     /** 연타로 변환(ㄱ→ㄲ, ㅏ→ㅑ)하는 키인가. 단모음 개선판을 켜면 그 키들은 밀어서 입력하므로 연타 변환을 쓰지 않는다 */

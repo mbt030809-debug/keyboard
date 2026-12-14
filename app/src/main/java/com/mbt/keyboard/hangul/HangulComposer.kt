@@ -81,6 +81,12 @@ class HangulComposer {
 
     fun reset() = buffer.clear()
 
+    /** 조합 중인 자모 목록 그대로 (예: "ㄱㅏㄴ"). 오타 판단용 */
+    val pending: String get() = buffer.toString()
+
+    /** 같은 상태의 사본. 키를 누르기 전에 "이 키를 치면 어떻게 될지" 미리 보는 데 쓴다 */
+    fun copy(): HangulComposer = HangulComposer().also { it.buffer.append(buffer) }
+
     // ---- 내부 ----
 
     private class Syllable(

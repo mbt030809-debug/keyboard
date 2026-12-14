@@ -26,6 +26,8 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.mbt.keyboard.hangul.Jamo
+import com.mbt.keyboard.hangul.TypoGuard
 import com.mbt.keyboard.layout.Key
 import com.mbt.keyboard.layout.KeyType
 import com.mbt.keyboard.layout.KeyboardLayout
@@ -99,6 +101,12 @@ class KeyboardView(context: Context) : View(context) {
     }
 
     var listener: Listener? = null
+
+    /**
+     * 오타 줄이기: 한글 자모 키 [Key]를 지금 치면 그럴듯한지([TypoGuard.PRED]) 어색한지([TypoGuard.BAD]) 알려준다.
+     * null이면 예전처럼 줄 경계 + 가장 가까운 키로만 판정한다
+     */
+    var typoAdvisor: ((Key) -> Int)? = null
 
     /** 진동 피드백 (키 누를 때, 꾹 누르기, 스와이프) */
     var haptics: Haptics? = null
@@ -807,6 +815,8 @@ class KeyboardView(context: Context) : View(context) {
         }
         cells = out
         rowCells = rows
+        typoUnitPx = rows.flatten().filter { isJamoKey(it.key) }.map { it.rect.width() }.sorted()
+            .let { if (it.isEmpty()) 0f else it[it.size / 2] }
         hitTops = FloatArray(rowTops.size) { rowTops[it] }
         val first = hitShiftFirst
         if (first >= 0) {
@@ -2177,7 +2187,7 @@ class KeyboardView(context: Context) : View(context) {
             invalidate()
             return
         }
-        p.cell = hit(x, y)
+        p.cell = hitTyped(x, y)
         if (p.cell != null) haptics?.key()
         invalidateCell(p.cell)
         onPressedChanged(p, isDown = true)
@@ -2267,7 +2277,7 @@ class KeyboardView(context: Context) : View(context) {
             }
             // 가로 우세: 아래 커서 이동으로 넘어간다
         }
-        val h = hit(x, y)
+        val h = hitTyped(x, y)
         if (h !== p.cell) {
             p.cancelTimers()
             invalidateCell(p.cell)
@@ -2620,6 +2630,60 @@ class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /** 한글 자모 키의 대표 폭 (가운데값). 오타 줄이기의 거리 단위 */
+    private var typoUnitPx = 0f
+
+    private fun isJamoKey(k: Key) = k.type == KeyType.CHAR && k.output.length == 1 && Jamo.isJamo(k.output[0])
+
+    /**
+     * 오타 줄이기(②①③): 한글 자판에서 자모 키를 눌렀을 때, 경계 가까이면 옆 자모 키와 견줘 더 그럴듯한 쪽을 고른다.
+     * - ③ 거리 점수: 키 가운데에서 멀수록 낮다 (줄별 인식 영역 이동(자동 보정 포함)은 그대로 반영)
+     * - ① 지금 차례에 올 만한 키는 점수를 더한다, ② 치면 어색해지는 키는 점수를 뺀다
+     * - 후보는 눌린 키 둘레 [TYPO_REACH] 안에 걸치는 자모 키만. 지우기·스페이스 같은 키로는 절대 바꾸지 않는다
+     */
+    private fun hitTyped(x: Float, y: Float): Cell? {
+        val base = hit(x, y) ?: return null
+        val advisor = typoAdvisor ?: return base
+        val lay = keyboardLayout ?: return base
+        if (!lay.hangul || lay.moaki || !isJamoKey(base.key) || typoUnitPx <= 0f) return base
+        if (sideCells.isNotEmpty() && sideCells.contains(base)) return base
+        val row = hitTops.indexOfLast { it <= y }.coerceAtLeast(0)
+        val vy = visualY(y, row)
+        val unit = typoUnitPx
+        var best = base
+        var bestScore = Float.NEGATIVE_INFINITY
+        for (r in (row - 1).coerceAtLeast(0)..(row + 1).coerceAtMost(rowCells.size - 1)) {
+            for (c in rowCells[r]) {
+                if (!isJamoKey(c.key)) continue
+                val rc = c.rect
+                val reachX = TYPO_REACH * unit
+                val reachY = TYPO_REACH * rc.height()
+                if (c !== base && (x < rc.left - reachX || x > rc.right + reachX || vy < rc.top - reachY || vy > rc.bottom + reachY)) continue
+                // 넓은 키는 가운데 선분까지 거리: 넓다고 더 끌어오지 않게
+                val half = max(0f, (rc.width() - unit) / 2f)
+                val dx = max(0f, abs(x - rc.centerX()) - half) / (TYPO_SIGMA * unit)
+                val dy = (vy - rc.centerY()) / (TYPO_SIGMA * rc.height())
+                var score = -0.5f * (dx * dx + dy * dy)
+                val flags = advisor(c.key)
+                if (flags and TypoGuard.PRED != 0) score += TYPO_PRIOR_PRED
+                if (flags and TypoGuard.BAD != 0) score += TYPO_PRIOR_BAD
+                if (score > bestScore || (score == bestScore && c === base)) { bestScore = score; best = c }
+            }
+        }
+        return best
+    }
+
+    /** 줄별 인식 경계([hitTops])로 옮겨진 터치 y를 눈에 보이는 줄 위치([rowTops]) 기준으로 되돌린다 */
+    private fun visualY(y: Float, r: Int): Float {
+        if (r >= rowTops.size || r >= hitTops.size) return y
+        val shiftTop = hitTops[r] - rowTops[r]
+        if (r + 1 >= rowTops.size) return y - shiftTop
+        val hSpan = hitTops[r + 1] - hitTops[r]
+        val vSpan = rowTops[r + 1] - rowTops[r]
+        if (hSpan <= 0f) return y - shiftTop
+        return rowTops[r] + (y - hitTops[r]) * vSpan / hSpan
+    }
+
     /** 정확히 맞는 키가 없으면 같은 행에서 가장 가까운 키 (키 사이 틈 터치 보정) */
     private fun hit(x: Float, y: Float): Cell? {
         if (rowCells.isEmpty()) return null
@@ -2701,6 +2765,12 @@ class KeyboardView(context: Context) : View(context) {
         const val FROST_KEY_RADIUS_SCALE = 1.15f
         const val FROST_FADE_DP = 6f
         const val FN_TAB_GAP_DP = 2f
+
+        /** 오타 줄이기: 거리 점수의 폭(키 한 칸 기준), 옆 키를 후보로 보는 범위, 예측·어색함 가중치 (시안과 같은 값) */
+        const val TYPO_SIGMA = 0.42f
+        const val TYPO_REACH = 0.35f
+        const val TYPO_PRIOR_PRED = 0.916f   // ln 2.5
+        const val TYPO_PRIOR_BAD = -2.5f
 
         /** 유리판 위 빛띠: (투명 → 옅은 넓은 띠 → 좁고 밝은 띠 → …) 비스듬한 방향 */
         private val GLASS_BAND_COLORS = intArrayOf(
