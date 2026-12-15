@@ -290,6 +290,7 @@ class KeyboardServiceGeometryTest {
         service.onCreateInputView()
         assertTrue(history(ctx).isEmpty())                               // 아직 기록 전
         startField(service, TEXT)                                        // 입력 시작 때 현재 클립보드도 기록
+        shadowOf(android.os.Looper.getMainLooper()).idle()               // 키보드가 뜬 뒤로 미뤄 읽음
         assertEquals(listOf("키보드가 꺼져 있을 때 복사"), history(ctx))
     }
 
