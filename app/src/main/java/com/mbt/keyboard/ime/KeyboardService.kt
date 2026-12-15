@@ -523,7 +523,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         if (composer.isComposing) currentInputConnection?.finishComposingText()
         composer.reset()
         hideEmojiPanel()
-        recordClipboard(info.inputType)      // 키보드가 꺼져 있는 동안 복사한 내용도 놓치지 않고 기록
+        // 키보드가 꺼져 있는 동안 복사한 내용도 놓치지 않고 기록 (앱에 묻는 호출이라 키보드가 뜬 뒤에)
+        val inputType = info.inputType
+        mainHandler.post { recordClipboard(inputType) }
         updateSplit(resources.configuration)   // 설정에서 나눠쓰기를 바꿨을 수 있다
         loadTimings(refresh = false)            // 탭·블러는 바로 아래 applyGeometry에서 한 번만 다시 맞춘다
         applyGeometry(resources.configuration)  // 설정에서 크기·위치를 바꿨을 수 있다
@@ -985,6 +987,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      * 앱에 묻는 호출이라 글자마다 하지 않고 스페이스·엔터·지우기·입력칸 시작 때만 한다.
      */
     private fun refreshAutoCaps() {
+        if (!autoCapsEligible()) { applyAutoCaps(null); return }      // 한글·키패드: 앱에 묻지 않는다 (답을 쓰지 않음)
         val ic = currentInputConnection
         val info = currentInputEditorInfo
         applyAutoCaps(if (ic != null && info != null) ic.getCursorCapsMode(info.inputType) else null)
@@ -995,8 +998,7 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
      * 설정이 꺼져 있거나 영어 자판이 아니면(한글·숫자 키패드) 자동으로 켠 쉬프트를 끈다.
      */
     internal fun applyAutoCaps(capsMode: Int?) {
-        val eligible = Prefs.autoCapitalize(this) && !layout.hangul && !Layouts.isPad(layoutId)
-        if (!eligible) {
+        if (!autoCapsEligible()) {
             shift.autoCapitalize(false)
         } else {
             if (capsMode == null) return
@@ -1004,6 +1006,8 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
         syncShift()
     }
+
+    private fun autoCapsEligible() = Prefs.autoCapitalize(this) && !layout.hangul && !Layouts.isPad(layoutId)
 
     private fun setLayout(id: String) {
         flushComposing()

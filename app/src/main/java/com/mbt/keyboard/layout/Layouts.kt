@@ -317,7 +317,10 @@ object Layouts {
     /** 입력칸 종류에 따라 자동으로 뜨는 키패드 */
     val pads = listOf(numberPad, phonePad)
 
-    fun byId(id: String) = (all + pads + moaki).first { it.id == id }
+    /** 키를 누를 때마다 불리므로 목록을 매번 합치지 않고 한 번 만든 표에서 찾는다 */
+    private val byIdTable by lazy { (all + pads + moaki).associateBy { it.id } }
+
+    fun byId(id: String) = byIdTable[id] ?: throw NoSuchElementException("layout $id")
 
     fun isPad(id: String) = id == NUM || id == PHONE
 }
