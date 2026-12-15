@@ -1788,7 +1788,9 @@ class KeyboardView(context: Context) : View(context) {
     private class Pic(val node: android.graphics.RenderNode) {
         var gen = -1
         var cells: List<Cell>? = null
-        fun stale(gen: Int, cells: List<Cell>, w: Int, h: Int) = this.gen != gen || this.cells !== cells || node.width != w || node.height != h
+        /** 키보드 창이 숨겨지면 시스템이 그린 내용을 버릴 수 있다(hasDisplayList = false). 그때도 다시 그린다 */
+        fun stale(gen: Int, cells: List<Cell>, w: Int, h: Int) =
+            !node.hasDisplayList() || this.gen != gen || this.cells !== cells || node.width != w || node.height != h
     }
 
     /** invalidate() 때마다 1씩 오른다: 저장해 둔 그림이 이 값과 다르면 다시 그린다 */
