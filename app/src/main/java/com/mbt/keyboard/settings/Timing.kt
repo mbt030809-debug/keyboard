@@ -30,14 +30,14 @@ object Timing {
     /** 초당 글자 수 → 반복 간격(밀리초) */
     fun repeatIntervalMs(cps: Int): Long = (1000.0 / snapRepeatCps(cps)).roundToLong()
 
-    /** 지우기 반복은 이 간격(초당 약 7자)으로 느리게 시작해 */
-    const val REPEAT_START_INTERVAL_MS = 150L
+    /** 지우기 반복은 설정 속도의 1/3로 느리게 시작해 */
+    const val REPEAT_START_SLOWDOWN = 3
     /** 이 시간 동안 설정한 속도까지 점점 빨라진다 */
     const val REPEAT_RAMP_MS = 1000L
 
-    /** 반복 시작 후 elapsedMs 지났을 때의 간격: 처음 느리게 → REPEAT_RAMP_MS 뒤 설정 속도(fastMs). 설정이 더 느리면 설정 그대로 */
+    /** 반복 시작 후 elapsedMs 지났을 때의 간격: 설정 속도의 1/3(간격 3배) → REPEAT_RAMP_MS 뒤 설정 속도(fastMs) */
     fun acceleratedRepeatIntervalMs(fastMs: Long, elapsedMs: Long): Long {
-        val start = maxOf(REPEAT_START_INTERVAL_MS, fastMs)
+        val start = fastMs * REPEAT_START_SLOWDOWN
         val t = elapsedMs.coerceIn(0L, REPEAT_RAMP_MS).toDouble() / REPEAT_RAMP_MS
         return (start + (fastMs - start) * t).roundToLong()
     }

@@ -182,14 +182,14 @@ class KeyboardViewTouchTest {
         val slow = backspaceCountAfterHolding(200, 400 + 2000)      // 첫 삭제 + 반복 시작(0.4초) 후 2초
         val fast = backspaceCountAfterHolding(25, 400 + 2000)
         assertTrue("slow=$slow fast=$fast", fast > slow * 3)
-        assertTrue("slow=$slow", slow in 9..13)                     // 설정이 시작 속도보다 느리면 그대로: 2초에 약 10번 + 첫 번
+        assertTrue("slow=$slow", slow in 7..11)                     // 초당 5자 설정: 1/3로 시작해 2초에 약 8번 + 첫 번
     }
 
     @Test fun holdingBackspaceLongerDeletesFaster() {
         val firstSecond = backspaceCountAfterHolding(25, 400 + 1000)
         val twoSeconds = backspaceCountAfterHolding(25, 400 + 2000)
         val secondSecond = twoSeconds - firstSecond
-        assertTrue("first=$firstSecond second=$secondSecond", secondSecond > firstSecond * 2)  // 처음 1초는 천천히, 그 뒤 최고 속도
+        assertTrue("first=$firstSecond second=$secondSecond", secondSecond * 2 > firstSecond * 3)  // 처음 1초는 설정의 1/3부터, 그 뒤 설정 속도
     }
 
     // ---- 단모음 개선판: 밀어서 쌍자음·ㅑㅕㅛㅠ
