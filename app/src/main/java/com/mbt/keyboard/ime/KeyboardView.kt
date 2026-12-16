@@ -155,7 +155,7 @@ class KeyboardView(context: Context) : View(context) {
     /** 꾹 누르기로 인식하는 시간 (설정 화면에서 변경) */
     var longPressMs: Long = Timing.LONG_PRESS_DEFAULT_MS
 
-    /** 지우기 키를 꾹 누를 때 한 글자씩 지우는 간격 (설정 화면에서 변경) */
+    /** 지우기 키를 꾹 누를 때 최고 속도의 간격. 처음엔 느리게 시작해 이 간격까지 빨라진다 (설정 화면에서 변경) */
     var repeatIntervalMs: Long = Timing.repeatIntervalMs(Timing.REPEAT_CPS_DEFAULT)
 
     var theme: KeyboardTheme = KeyboardTheme.system(context)
@@ -376,6 +376,8 @@ class KeyboardView(context: Context) : View(context) {
         var lastY = 0f
         /** 쉬프트 키를 누르고 있음 */
         var shiftHeld = false
+        /** 지우기 반복이 시작되는 시각 (누른 시간에 따라 빨라지는 기준) */
+        var repeatStartMs = 0L
         /** 자판이 바뀌는 등으로 손가락을 뗄 때까지 무시 */
         var ignore = false
 
@@ -413,7 +415,8 @@ class KeyboardView(context: Context) : View(context) {
         val repeat = object : Runnable {
             override fun run() {
                 cell?.let { listener?.onKey(it.key) }
-                handler.postDelayed(this, repeatIntervalMs)
+                val elapsed = SystemClock.uptimeMillis() - repeatStartMs
+                handler.postDelayed(this, Timing.acceleratedRepeatIntervalMs(repeatIntervalMs, elapsed))
             }
         }
 
@@ -2230,6 +2233,7 @@ class KeyboardView(context: Context) : View(context) {
             }
             c.key.type in REPEAT_TYPES -> {
                 listener?.onKey(c.key)
+                p.repeatStartMs = SystemClock.uptimeMillis() + REPEAT_DELAY_MS
                 handler.postDelayed(p.repeat, REPEAT_DELAY_MS)
             }
             hasLongPress(c.key) -> handler.postDelayed(p.longPress, longPressMs)

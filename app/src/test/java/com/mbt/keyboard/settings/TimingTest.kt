@@ -47,4 +47,15 @@ class TimingTest {
         assertEquals(200L, Timing.repeatIntervalMs(0))
         assertTrue((Timing.REPEAT_CPS_MIN..Timing.REPEAT_CPS_MAX).map { Timing.repeatIntervalMs(it) }.zipWithNext().all { (a, b) -> a >= b })  // 빠를수록 간격이 같거나 짧다
     }
+
+    @Test fun repeatStartsSlowAndSpeedsUpToTheSetSpeed() {
+        assertEquals(150L, Timing.acceleratedRepeatIntervalMs(45, 0))        // 처음: 초당 약 7자
+        assertEquals(98L, Timing.acceleratedRepeatIntervalMs(45, 500))       // 0.5초: 중간
+        assertEquals(45L, Timing.acceleratedRepeatIntervalMs(45, 1000))      // 1초 뒤: 설정 속도
+        assertEquals(45L, Timing.acceleratedRepeatIntervalMs(45, 5000))
+        assertEquals(150L, Timing.acceleratedRepeatIntervalMs(45, -100))     // 시작 전도 처음 속도
+        assertEquals(200L, Timing.acceleratedRepeatIntervalMs(200, 0))       // 설정이 더 느리면 설정 그대로
+        assertEquals(200L, Timing.acceleratedRepeatIntervalMs(200, 1000))
+        assertTrue((0L..1200L step 50).map { Timing.acceleratedRepeatIntervalMs(5, it) }.zipWithNext().all { (a, b) -> a >= b })  // 누를수록 간격이 같거나 짧다
+    }
 }
