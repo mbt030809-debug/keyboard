@@ -26,6 +26,7 @@ class QuickPanelTest {
     private val edited = ArrayList<Int>()
     private var added = 0
     private val removedPhrases = ArrayList<Int>()
+    private val moved = ArrayList<Pair<Int, Int>>()
     private lateinit var panel: QuickPanel
 
     @Before fun setUp() {
@@ -40,6 +41,7 @@ class QuickPanelTest {
                 override fun onEditPhrase(index: Int) { edited += index }
                 override fun onAddPhrase() { added++ }
                 override fun onDeletePhrase(index: Int) { removedPhrases += index }
+                override fun onMovePhrase(from: Int, to: Int) { moved += from to to }
             },
         )
     }
@@ -153,6 +155,34 @@ class QuickPanelTest {
         assertEquals(phrases.size, crosses.size)
         crosses[1].performClick()
         assertEquals(listOf(1), removedPhrases)
+    }
+
+    @Test fun draggingInsertsAndShiftsTheCellsBetween() {
+        panel.open(phrases, clips, QuickPanel.TAB_PHRASES, editing = true)
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+        )
+        panel.layout(0, 0, 600, 800)
+        val labels = phrases.map { p -> texts(body()).first { it.text == p } }
+        fun center(v: View) = IntArray(2).also { v.getLocationOnScreen(it) }
+            .let { it[0] + v.width / 2f to it[1] + v.height / 2f }
+        fun touch(action: Int, at: Pair<Float, Float>) {
+            val e = android.view.MotionEvent.obtain(0, 0, action, at.first, at.second, 0)
+            labels[0].dispatchTouchEvent(e)
+            e.recycle()
+        }
+        val target = center(labels[2])
+        touch(android.view.MotionEvent.ACTION_DOWN, center(labels[0]))
+        labels[0].performLongClick()
+        touch(android.view.MotionEvent.ACTION_MOVE, target)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
+        val second = labels[1].parent as View
+        val third = labels[2].parent as View
+        assertTrue("사이의 칸은 앞으로 당겨진다", second.translationX < 0f && third.translationX < 0f)
+        touch(android.view.MotionEvent.ACTION_UP, target)
+        assertEquals(listOf(0 to 2), moved)
+        assertEquals(0f, third.translationX)
     }
 
     @Test fun noAddCellWhenFull() {

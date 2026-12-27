@@ -19,7 +19,7 @@ import com.mbt.keyboard.phrase.Phrases
  *
  * - **상용문구**: 네모난 칸이 3열로 배치되고 행은 개수만큼 늘어난다(스크롤). 칸을 탭하면 입력.
  *   위쪽 "편집"을 켜면 칸을 탭해 고치고, 끝의 "+ 추가" 칸으로 새 문구를 넣는다.
- *   편집 중에는 칸 오른쪽 위 ✕로 삭제하고, 칸을 길게 눌러 끌어서 순서를 바꾼다
+ *   편집 중에는 칸 오른쪽 위 ✕로 삭제하고, 칸을 길게 눌러 끌면 원하는 자리에 끼워 넣는다 (나머지는 밀린다)
  * - **최근기록**: 최근에 복사한 글자 목록(최신이 위). 항목을 탭하면 입력, 항목 오른쪽 ✕로 삭제,
  *   목록 위 "모두 지우기"로 전체 삭제
  *
@@ -282,22 +282,46 @@ class QuickPanel(
         val d = drag ?: return
         d.cell.translationX = touchX - d.downX
         d.cell.translationY = touchY - d.downY + (scroll.scrollY - d.startScroll)
-        // 손가락에 가장 가까운 칸이 놓을 자리
+        // 손가락에 가장 가까운 자리에 끼워 넣는다. 자리는 끌기 전 칸 위치(레이아웃 좌표)로 본다
         val at = IntArray(2)
+        container.getLocationOnScreen(at)
+        val fx = touchX - at[0]
+        val fy = touchY - at[1]
         var best = d.from
         var bestDistance = Float.MAX_VALUE
-        editCells.forEachIndexed { i, c ->
-            c.getLocationOnScreen(at)
-            val dx = at[0] - c.translationX + c.width / 2f - touchX
-            val dy = at[1] - c.translationY + c.height / 2f - touchY
+        editCells.indices.forEach { i ->
+            val c = editCells[i]
+            val dx = slotX(c) + c.width / 2f - fx
+            val dy = slotY(c) + c.height / 2f - fy
             val distance = dx * dx + dy * dy
             if (distance < bestDistance) { bestDistance = distance; best = i }
         }
         if (best != d.to) {
-            if (d.to != d.from) editCells.getOrNull(d.to)?.alpha = 1f
-            if (best != d.from) editCells.getOrNull(best)?.alpha = 0.4f
             d.to = best
+            makeRoom(d)
         }
+    }
+
+    private fun slotX(cell: View) = (cell.parent as View).left + cell.left
+    private fun slotY(cell: View) = (cell.parent as View).top + cell.top
+
+    /** 나머지 칸을 한 칸씩 밀거나 당겨, 끼워 넣었을 때의 순서를 미리 보여준다 */
+    private fun makeRoom(d: Drag) {
+        editCells.forEachIndexed { i, c ->
+            if (i == d.from) return@forEachIndexed
+            val j = when {
+                i > d.from && i <= d.to -> i - 1
+                i < d.from && i >= d.to -> i + 1
+                else -> i
+            }
+            (c.parent as View).translationZ = 0f
+            c.animate()
+                .translationX((slotX(editCells[j]) - slotX(c)).toFloat())
+                .translationY((slotY(editCells[j]) - slotY(c)).toFloat())
+                .setDuration(SHIFT_MS)
+        }
+        // 같은 줄의 칸을 되돌리면서 내려간 끄는 줄을 다시 위로
+        (d.cell.parent as View).translationZ = 1f
     }
 
     /** 끌던 손가락이 목록 위·아래 끝에 있으면 따라서 스크롤한다 */
@@ -329,12 +353,10 @@ class QuickPanel(
         val d = drag ?: return
         drag = null
         removeCallbacks(autoScroll)
-        d.cell.translationX = 0f
-        d.cell.translationY = 0f
+        editCells.forEach { it.animate().cancel(); it.translationX = 0f; it.translationY = 0f }
         d.cell.translationZ = 0f
         (d.cell.parent as? View)?.translationZ = 0f
         d.cell.alpha = 1f
-        editCells.getOrNull(d.to)?.alpha = 1f
     }
 
     /** 상용문구·최근기록 공통: 한 행에 [COLUMNS]칸씩 네모난 칸으로 배치 (행은 개수만큼 늘어난다) */
@@ -430,5 +452,6 @@ class QuickPanel(
         private const val CELL_MIN_HEIGHT_DP = 52
         /** 문구를 지운 뒤 되돌리기가 보이는 시간 */
         const val UNDO_MS = 5000L
+        private const val SHIFT_MS = 120L
     }
 }
