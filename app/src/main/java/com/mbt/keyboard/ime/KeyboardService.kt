@@ -410,6 +410,19 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         override fun onEditPhrase(index: Int) = startPhraseEdit(index)
 
         override fun onAddPhrase() = startPhraseEdit(-1)
+        override fun onDeletePhrase(index: Int) {
+            val removed = removePhrase(index) ?: return
+            quickPanel.setPhrases(Phrases.load(this@KeyboardService))
+            quickPanel.showUndo(removed) { restorePhrase(index, removed) }
+        }
+
+        override fun onMovePhrase(from: Int, to: Int) {
+            val list = Phrases.load(this@KeyboardService).toMutableList()
+            if (from !in list.indices || to !in list.indices) return
+            list.add(to, list.removeAt(from))
+            Phrases.save(this@KeyboardService, list)
+            quickPanel.setPhrases(list)
+        }
     }
 
     /** 엔터 꾹 누르기: 상용문구 | 최근기록 탭 패널 (마지막에 보던 탭으로 열린다) */
@@ -437,13 +450,9 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
         }
 
         override fun onDelete() {
-            val list = Phrases.load(this@KeyboardService).toMutableList()
             val index = editIndex
-            val removed = list.getOrNull(index)
-            if (removed != null) {
-                list.removeAt(index)
-                Phrases.save(this@KeyboardService, list)
-            }
+            val removed = Phrases.load(this@KeyboardService).getOrNull(index)
+            if (removed != null) removePhrase(index)
             endPhraseEdit(backToPanel = true)
             // 잘못 눌렀을 때를 위해 잠깐 되돌리기를 보여준다
             if (removed != null) quickPanel.showUndo(removed) { restorePhrase(index, removed) }
@@ -474,6 +483,15 @@ class KeyboardService : InputMethodService(), KeyboardView.Listener {
     private fun closePhraseEditSaving() {
         savePhraseEdit()
         endPhraseEdit(backToPanel = false)
+    }
+
+    /** [index]번 문구를 지우고 지운 글을 돌려준다 */
+    private fun removePhrase(index: Int): String? {
+        val list = Phrases.load(this).toMutableList()
+        if (index !in list.indices) return null
+        val removed = list.removeAt(index)
+        Phrases.save(this, list)
+        return removed
     }
 
     /** 지운 문구를 원래 자리에 되돌린다 */

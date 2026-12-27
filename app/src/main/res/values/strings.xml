@@ -105,7 +105,7 @@
     <string name="resize_reset">초기화</string>
     <string name="version_label">버전 %1$s (빌드 %2$d)</string>
     <string name="clip_title">클립보드 기록</string>
-    <string name="clip_desc">복사한 글자를 최대 30개까지 기록해요. 엔터를 꾹 누르면 나오는 패널의 "최근기록" 탭에서 볼 수 있어요. 비밀번호 입력칸이나 비밀번호 관리자가 민감 정보로 표시한 복사는 저장하지 않아요</string>
+    <string name="clip_desc">복사한 글자를 최대 60개까지 기록해요. 엔터를 꾹 누르면 나오는 패널의 "최근기록" 탭에서 볼 수 있어요. 비밀번호 입력칸이나 비밀번호 관리자가 민감 정보로 표시한 복사는 저장하지 않아요</string>
     <string name="clip_switch">복사한 내용 기록하기</string>
     <string name="clip_clear">기록 모두 지우기</string>
     <string name="clip_cleared">클립보드 기록을 지웠어요</string>

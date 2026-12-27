@@ -72,7 +72,7 @@ class ClipboardHistoryTest {
     }
 
     @Test fun defaultLimits() {
-        assertEquals(30, ClipboardHistory.MAX_ITEMS)
+        assertEquals(60, ClipboardHistory.MAX_ITEMS)
         assertEquals(2000, ClipboardHistory.MAX_CHARS)
         val h = history()
         (1..40).forEach { h.add("n$it") }

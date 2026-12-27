@@ -25,6 +25,7 @@ class QuickPanelTest {
     private var closed = 0
     private val edited = ArrayList<Int>()
     private var added = 0
+    private val removedPhrases = ArrayList<Int>()
     private lateinit var panel: QuickPanel
 
     @Before fun setUp() {
@@ -38,6 +39,7 @@ class QuickPanelTest {
                 override fun onTabChanged(tab: Int) { tabs += tab }
                 override fun onEditPhrase(index: Int) { edited += index }
                 override fun onAddPhrase() { added++ }
+                override fun onDeletePhrase(index: Int) { removedPhrases += index }
             },
         )
     }
@@ -143,6 +145,14 @@ class QuickPanelTest {
         assertEquals(View.VISIBLE, panel.editButton.visibility)
         panel.clipsTab.performClick()
         assertEquals(View.INVISIBLE, panel.editButton.visibility)
+    }
+
+    @Test fun editModeShowsACrossOnEveryPhraseAndDeletesThatOne() {
+        panel.open(phrases, clips, QuickPanel.TAB_PHRASES, editing = true)
+        val crosses = texts(body()).filter { it.text == "✕" }
+        assertEquals(phrases.size, crosses.size)
+        crosses[1].performClick()
+        assertEquals(listOf(1), removedPhrases)
     }
 
     @Test fun noAddCellWhenFull() {

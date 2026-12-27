@@ -52,7 +52,7 @@ class ClipboardHistory(
     private fun persist() = store.save(encode(list()))
 
     companion object {
-        const val MAX_ITEMS = 30
+        const val MAX_ITEMS = 60
         const val MAX_CHARS = 2000
 
         /** 항목마다 URL 인코딩해 줄바꿈으로 이어 붙인다 (어떤 글자가 들어 있어도 안전) */

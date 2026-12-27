@@ -6,6 +6,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -17,7 +18,8 @@ import com.mbt.keyboard.phrase.Phrases
  * 엔터를 꾹 누르면 뜨는 패널. 위쪽 탭으로 두 화면을 오간다.
  *
  * - **상용문구**: 네모난 칸이 3열로 배치되고 행은 개수만큼 늘어난다(스크롤). 칸을 탭하면 입력.
- *   위쪽 "편집"을 켜면 칸을 탭해 고치고, 끝의 "+ 추가" 칸으로 새 문구를 넣는다
+ *   위쪽 "편집"을 켜면 칸을 탭해 고치고, 끝의 "+ 추가" 칸으로 새 문구를 넣는다.
+ *   편집 중에는 칸 오른쪽 위 ✕로 삭제하고, 칸을 길게 눌러 끌어서 순서를 바꾼다
  * - **최근기록**: 최근에 복사한 글자 목록(최신이 위). 항목을 탭하면 입력, 항목 오른쪽 ✕로 삭제,
  *   목록 위 "모두 지우기"로 전체 삭제
  *
@@ -44,6 +46,10 @@ class QuickPanel(
         fun onEditPhrase(index: Int) {}
         /** 편집 모드에서 "+ 추가" 칸을 눌렀다 */
         fun onAddPhrase() {}
+        /** 편집 모드에서 상용문구 칸의 ✕를 눌렀다 */
+        fun onDeletePhrase(index: Int) {}
+        /** 편집 모드에서 [from]번 문구를 끌어 [to]번 자리에 놓았다 */
+        fun onMovePhrase(from: Int, to: Int) {}
     }
 
     private val density = resources.displayMetrics.density
@@ -63,7 +69,18 @@ class QuickPanel(
     private var undoText: String? = null
     private var undoAction: (() -> Unit)? = null
     private val undoHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private val hideUndo = Runnable { clearUndo(); if (tab == TAB_PHRASES) render() }
+    private var undoView: View? = null
+    private val hideUndo = Runnable { clearUndo() }
+
+    /** 편집 모드의 문구 칸들 (목록 순서) — 끌어 옮길 때 놓을 자리를 찾는다 */
+    private var editCells: List<View> = emptyList()
+    private var drag: Drag? = null
+    private var touchX = 0f
+    private var touchY = 0f
+
+    private class Drag(val from: Int, val cell: View, val downX: Float, val downY: Float, val startScroll: Int) {
+        var to = from
+    }
 
     private val container = LinearLayout(context).apply {
         orientation = VERTICAL
@@ -117,19 +134,50 @@ class QuickPanel(
         if (tab == TAB_CLIPS) render()
     }
 
+    /** 문구를 지우거나 옮긴 뒤 보던 위치 그대로 목록만 갱신 */
+    fun setPhrases(phrases: List<String>) {
+        this.phrases = phrases
+        if (tab == TAB_PHRASES) render(keepScroll = true)
+    }
+
     /** 문구를 지운 뒤 잠깐 "되돌리기"를 보여준다 ([UNDO_MS] 뒤 사라짐) */
     fun showUndo(text: String, undo: () -> Unit) {
         undoText = text
         undoAction = undo
         undoHandler.removeCallbacks(hideUndo)
         undoHandler.postDelayed(hideUndo, UNDO_MS)
-        if (tab == TAB_PHRASES) render()
+        renderUndo()
     }
 
     private fun clearUndo() {
         undoText = null
         undoAction = null
         undoHandler.removeCallbacks(hideUndo)
+        renderUndo()
+    }
+
+    /** 되돌리기 줄은 목록 아래에 고정해, 스크롤해 있어도 보이게 한다 */
+    private fun renderUndo() {
+        undoView?.let { removeView(it) }
+        undoView = null
+        val removed = undoText ?: return
+        if (tab != TAB_PHRASES || !editing) return
+        val shown = if (removed.length > 12) removed.take(12) + "…" else removed
+        val row = TextView(context).apply {
+            id = com.mbt.keyboard.R.id.phraseUndo
+            text = "“$shown” 지웠어요 · 되돌리기"
+            textSize = 13f
+            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(theme.accent)
+            setPadding(dp(18), dp(4), dp(18), dp(4))
+            setOnClickListener {
+                val act = undoAction
+                clearUndo()
+                act?.invoke()
+            }
+        }
+        undoView = row
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)))
     }
 
     private fun select(t: Int, notify: Boolean) {
@@ -140,15 +188,19 @@ class QuickPanel(
 
     // ---------------------------------------------------------------- 화면
 
-    private fun render() {
+    private fun render(keepScroll: Boolean = false) {
+        stopDrag()
+        val y = scroll.scrollY
+        editCells = emptyList()
         styleTab(phrasesTab, tab == TAB_PHRASES)
         styleTab(clipsTab, tab == TAB_CLIPS)
         editButton.text = if (editing) "완료" else "편집"
         styleTab(editButton, editing)
         editButton.visibility = if (tab == TAB_PHRASES) VISIBLE else INVISIBLE
         container.removeAllViews()
-        scroll.scrollTo(0, 0)
         if (tab == TAB_PHRASES) renderPhrases() else renderClips()
+        renderUndo()
+        if (keepScroll) scroll.post { scroll.scrollTo(0, y) } else scroll.scrollTo(0, 0)
     }
 
     private fun renderPhrases() {
@@ -160,32 +212,8 @@ class QuickPanel(
             addGrid(phrases.map { phraseCell(it) })
             return
         }
-        undoText?.let { removed ->
-            val shown = if (removed.length > 12) removed.take(12) + "…" else removed
-            container.addView(
-                TextView(context).apply {
-                    id = com.mbt.keyboard.R.id.phraseUndo
-                    text = "“$shown” 지웠어요 · 되돌리기"
-                    textSize = 13f
-                    gravity = Gravity.CENTER_VERTICAL
-                    setTextColor(theme.accent)
-                    setPadding(dp(8), dp(4), dp(8), dp(4))
-                    setOnClickListener {
-                        val act = undoAction
-                        clearUndo()
-                        render()
-                        act?.invoke()
-                    }
-                },
-                LayoutParams(LayoutParams.MATCH_PARENT, dp(36)),
-            )
-        }
-        val cells = phrases.mapIndexed { i, text ->
-            phraseCell(text).apply {
-                background = box(editing = true)
-                setOnClickListener { listener.onEditPhrase(i) }
-            }
-        }
+        val cells = phrases.mapIndexed { i, text -> editCell(i, text) }
+        editCells = cells
         val add = if (phrases.size < Phrases.MAX) {
             listOf(phraseCell("+ 추가").apply {
                 background = box(editing = true)
@@ -194,6 +222,119 @@ class QuickPanel(
             })
         } else emptyList()
         addGrid(cells + add)
+    }
+
+    /** 편집 모드 칸: 탭하면 고치기, 오른쪽 위 ✕로 삭제, 길게 눌러 끌면 옮기기 */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun editCell(index: Int, text: String): View {
+        val label = phraseCell(text).apply {
+            setPadding(dp(6), dp(6), dp(18), dp(6))
+            background = box(editing = true)
+            setOnClickListener { listener.onEditPhrase(index) }
+        }
+        val frame = withCross(label) { listener.onDeletePhrase(index) }
+        label.setOnLongClickListener { startDrag(index, frame); true }
+        label.setOnTouchListener { v, e ->
+            touchX = e.rawX
+            touchY = e.rawY
+            if (drag == null) return@setOnTouchListener false
+            when (e.actionMasked) {
+                MotionEvent.ACTION_MOVE -> moveDrag()
+                MotionEvent.ACTION_UP -> { v.isPressed = false; dropDrag() }
+                MotionEvent.ACTION_CANCEL -> { v.isPressed = false; stopDrag() }
+            }
+            true
+        }
+        return frame
+    }
+
+    /** 칸 오른쪽 위에 작은 ✕를 얹는다 */
+    private fun withCross(cell: View, onDelete: () -> Unit): View {
+        val frame = android.widget.FrameLayout(context)
+        frame.addView(cell, android.widget.FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        frame.addView(
+            TextView(context).apply {
+                text = "✕"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(theme.text)
+                alpha = 0.6f
+                setOnClickListener { onDelete() }
+            },
+            android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END),
+        )
+        return frame
+    }
+
+    // ---------------------------------------------------------------- 끌어 옮기기
+
+    private fun startDrag(index: Int, cell: View) {
+        drag = Drag(index, cell, touchX, touchY, scroll.scrollY)
+        cell.parent.requestDisallowInterceptTouchEvent(true)
+        // 다른 줄에 가려지지 않게 끄는 칸과 그 줄을 위로 올린다
+        (cell.parent as View).translationZ = 1f
+        cell.translationZ = 1f
+        cell.alpha = 0.85f
+        post(autoScroll)
+    }
+
+    private fun moveDrag() {
+        val d = drag ?: return
+        d.cell.translationX = touchX - d.downX
+        d.cell.translationY = touchY - d.downY + (scroll.scrollY - d.startScroll)
+        // 손가락에 가장 가까운 칸이 놓을 자리
+        val at = IntArray(2)
+        var best = d.from
+        var bestDistance = Float.MAX_VALUE
+        editCells.forEachIndexed { i, c ->
+            c.getLocationOnScreen(at)
+            val dx = at[0] - c.translationX + c.width / 2f - touchX
+            val dy = at[1] - c.translationY + c.height / 2f - touchY
+            val distance = dx * dx + dy * dy
+            if (distance < bestDistance) { bestDistance = distance; best = i }
+        }
+        if (best != d.to) {
+            if (d.to != d.from) editCells.getOrNull(d.to)?.alpha = 1f
+            if (best != d.from) editCells.getOrNull(best)?.alpha = 0.4f
+            d.to = best
+        }
+    }
+
+    /** 끌던 손가락이 목록 위·아래 끝에 있으면 따라서 스크롤한다 */
+    private val autoScroll = object : Runnable {
+        override fun run() {
+            if (drag == null) return
+            val at = IntArray(2)
+            scroll.getLocationOnScreen(at)
+            val step = when {
+                touchY < at[1] + dp(32) -> -dp(8)
+                touchY > at[1] + scroll.height - dp(32) -> dp(8)
+                else -> 0
+            }
+            if (step != 0 && scroll.canScrollVertically(step)) {
+                scroll.scrollBy(0, step)
+                moveDrag()
+            }
+            postDelayed(this, 16)
+        }
+    }
+
+    private fun dropDrag() {
+        val d = drag ?: return
+        stopDrag()
+        if (d.to != d.from) listener.onMovePhrase(d.from, d.to)
+    }
+
+    private fun stopDrag() {
+        val d = drag ?: return
+        drag = null
+        removeCallbacks(autoScroll)
+        d.cell.translationX = 0f
+        d.cell.translationY = 0f
+        d.cell.translationZ = 0f
+        (d.cell.parent as? View)?.translationZ = 0f
+        d.cell.alpha = 1f
+        editCells.getOrNull(d.to)?.alpha = 1f
     }
 
     /** 상용문구·최근기록 공통: 한 행에 [COLUMNS]칸씩 네모난 칸으로 배치 (행은 개수만큼 늘어난다) */
@@ -257,25 +398,8 @@ class QuickPanel(
     }
 
     /** 최근기록 칸: 상용문구 칸과 같은 모양, 오른쪽 위 작은 ✕로 개별 삭제 */
-    private fun clipCell(text: String): View {
-        val frame = android.widget.FrameLayout(context)
-        frame.addView(
-            phraseCell(text).apply { setPadding(dp(6), dp(6), dp(18), dp(6)) },
-            android.widget.FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
-        )
-        frame.addView(
-            TextView(context).apply {
-                this.text = "✕"
-                textSize = 11f
-                gravity = Gravity.CENTER
-                setTextColor(theme.text)
-                alpha = 0.6f
-                setOnClickListener { listener.onDeleteClip(text) }
-            },
-            android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP or Gravity.END),
-        )
-        return frame
-    }
+    private fun clipCell(text: String): View =
+        withCross(phraseCell(text).apply { setPadding(dp(6), dp(6), dp(18), dp(6)) }) { listener.onDeleteClip(text) }
 
     /** 불투명 칸 배경 (편집 모드는 테두리를 강조색으로) */
     private fun box(editing: Boolean = false) = GradientDrawable().apply {
