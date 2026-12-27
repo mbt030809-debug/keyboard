@@ -291,9 +291,27 @@ class SettingsActivity : AppCompatActivity() {
         edit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) = Unit
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) = Unit
-            override fun afterTextChanged(s: Editable?) = Phrases.saveRaw(this@SettingsActivity, s.toString())
+            override fun afterTextChanged(s: Editable?) {
+                Phrases.saveRaw(this@SettingsActivity, s.toString())
+                revealCursor(edit)
+            }
         })
+        // 키보드가 올라와 화면이 줄면, 고치는 줄이 가려지지 않게 그 줄까지 스크롤한다
+        findViewById<View>(R.id.scroll).addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top < oldBottom - oldTop && edit.hasFocus()) revealCursor(edit)
+        }
         setupBackupRestore()
+    }
+
+    /** 커서가 있는 줄을 화면에 보이게 한다. 아래 여유는 키보드 위에 겹쳐 뜨는 탭 자리 */
+    private fun revealCursor(edit: EditText) = edit.post {
+        val layout = edit.layout ?: return@post
+        if (!edit.hasFocus() || edit.selectionEnd < 0) return@post
+        val line = layout.getLineForOffset(edit.selectionEnd)
+        val margin = (64 * resources.displayMetrics.density).toInt()
+        val top = layout.getLineTop(line) + edit.totalPaddingTop
+        val bottom = layout.getLineBottom(line) + edit.totalPaddingTop + margin
+        edit.requestRectangleOnScreen(android.graphics.Rect(0, top, edit.width, bottom))
     }
 
     private fun strengthText(pct: Int) = if (pct == 0) "꺼짐" else "$pct%"
