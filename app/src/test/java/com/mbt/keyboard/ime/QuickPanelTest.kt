@@ -159,6 +159,8 @@ class QuickPanelTest {
 
     @Test fun draggingInsertsAndShiftsTheCellsBetween() {
         panel.open(phrases, clips, QuickPanel.TAB_PHRASES, editing = true)
+        // 화면에 붙어 있어야 밀리는 애니메이션이 돈다
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(panel)
         panel.measure(
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
