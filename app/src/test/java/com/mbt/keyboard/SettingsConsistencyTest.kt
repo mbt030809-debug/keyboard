@@ -72,4 +72,26 @@ class SettingsConsistencyTest {
         assertEquals(40, Prefs.keyGlassStrengthPercent(ctx))
         assertEquals(110, Prefs.fontScalePercent(ctx))
     }
+
+    @Test fun staleSymbolOverridesAreClearedOnceOnPcLayoutUpgrade() {
+        val p = ctx.getSharedPreferences(Prefs.FILE, android.content.Context.MODE_PRIVATE)
+        p.edit()
+            .remove("symbol_overrides_version")
+            .putString(Prefs.KEY_SYMBOL_OVERRIDES, """{"ㅂ":["()","(",")"],"ㅇ":[]}""")
+            .apply()
+        assertEquals(emptyMap<String, List<String>>(), Prefs.symbolOverrides(ctx))
+        assertFalse(p.contains(Prefs.KEY_SYMBOL_OVERRIDES))
+
+        // 버전 갱신 뒤 사용자가 다시 바꾼 값은 유지된다
+        Prefs.setSymbolOverrides(ctx, mapOf("ㅂ" to listOf("!", "¿")))
+        assertEquals(mapOf("ㅂ" to listOf("!", "¿")), Prefs.symbolOverrides(ctx))
+
+        // 구버전 백업을 불러오면 옛 특문 덮어쓰기는 버린다
+        Prefs.importJson(ctx, """{"prefs":{"symbol_overrides_json":"{\"ㅂ\":[\"()\"]}"}}""")
+        assertEquals(emptyMap<String, List<String>>(), Prefs.symbolOverrides(ctx))
+
+        // 새 버전(2) 백업을 불러오면 특문 덮어쓰기를 유지한다
+        Prefs.importJson(ctx, """{"prefs":{"symbol_overrides_version":2,"symbol_overrides_json":"{\"ㅂ\":[\"!\",\"¿\"]}"}}""")
+        assertEquals(mapOf("ㅂ" to listOf("!", "¿")), Prefs.symbolOverrides(ctx))
+    }
 }

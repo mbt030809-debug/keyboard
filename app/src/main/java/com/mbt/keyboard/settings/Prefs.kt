@@ -407,6 +407,10 @@ object Prefs {
                 is String -> ed.putString(k, v)
             }
         }
+        if (pObj.optInt(KEY_SYMBOL_OVERRIDES_VERSION, 0) < SYMBOL_OVERRIDES_VERSION) {
+            ed.remove(KEY_SYMBOL_OVERRIDES)
+            ed.putInt(KEY_SYMBOL_OVERRIDES_VERSION, SYMBOL_OVERRIDES_VERSION)
+        }
         OBSOLETE_KEYS.forEach { ed.remove(it) }
         ed.apply()
         if (root.has("phrases")) {
@@ -488,9 +492,19 @@ fun setLeftNumberDarkPercent(context: Context, pct: Int) =
         .putInt(KEY_LEFT_NUMBER_DARK_PCT, pct.coerceIn(0, 100)).apply()
 
 const val KEY_SYMBOL_OVERRIDES = "symbol_overrides_json"
+private const val KEY_SYMBOL_OVERRIDES_VERSION = "symbol_overrides_version"
+private const val SYMBOL_OVERRIDES_VERSION = 2
 
 fun symbolOverrides(context: Context): Map<String, List<String>> {
-    val raw = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(KEY_SYMBOL_OVERRIDES, null)
+    val sp = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    if (sp.getInt(KEY_SYMBOL_OVERRIDES_VERSION, 0) < SYMBOL_OVERRIDES_VERSION) {
+        sp.edit()
+            .remove(KEY_SYMBOL_OVERRIDES)
+            .putInt(KEY_SYMBOL_OVERRIDES_VERSION, SYMBOL_OVERRIDES_VERSION)
+            .apply()
+        return emptyMap()
+    }
+    val raw = sp.getString(KEY_SYMBOL_OVERRIDES, null)
         ?: return emptyMap()
     return try {
         val obj = org.json.JSONObject(raw)
@@ -511,6 +525,7 @@ fun symbolOverrides(context: Context): Map<String, List<String>> {
 
 fun setSymbolOverrides(context: Context, map: Map<String, List<String>>) {
     val ed = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+        .putInt(KEY_SYMBOL_OVERRIDES_VERSION, SYMBOL_OVERRIDES_VERSION)
     if (map.isEmpty()) {
         ed.remove(KEY_SYMBOL_OVERRIDES).apply()
         return
