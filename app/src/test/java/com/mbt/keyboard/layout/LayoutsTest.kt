@@ -168,23 +168,43 @@ class LayoutsTest {
         }
     }
 
-    @Test fun singleVowelTailKeysAfterThePull() {
-        // ☆ 키를 없애고 한 칸씩 당긴 결과 (단모음 기준)
+    @Test fun singleVowelPcPositionKeys() {
         val m = Layouts.koreanSingle.rows.flatten().filter { it.type == KeyType.CHAR }.associate { it.label to it.hints }
-        assertEquals(listOf("→", "←", "↑", "↓", "↗", "↖", "↘", "↙"), m["ㅔ"])      // ? 와 → 가 자리를 바꿈
-        assertEquals(listOf("@", "@naver.com", "@gmail.com"), m["ㅊ"])   // 골뱅이 + 이메일 뒷부분
-        assertEquals(listOf("-", "_", "—"), m["ㅍ"])           // 한 칸 당겨짐
-        assertEquals(listOf("!"), m["ㅜ"])
-        assertEquals(listOf("?"), m["ㅡ"])                     // ? 와 ! 는 맞바꿈: ? 가 지우기 바로 옆
-        assertEquals(listOf("~", "♪", "♩", "♫", "♬", "🎵", "🎶"), m["ㅐ"])   // 음표는 ~ 의 하위 후보
+        assertEquals(listOf("!"), m["ㅂ"])
+        assertEquals(listOf("@", "@naver.com", "@gmail.com"), m["ㅈ"])
+        assertEquals(listOf("#"), m["ㄷ"])
+        assertEquals(listOf("$", "₩", "€", "£", "¥"), m["ㄱ"])
+        assertEquals(listOf("%", "°"), m["ㅅ"])
+        assertEquals(listOf("^", "■", "□", "◆", "◇", "▶"), m["ㅗ"])
+        assertEquals(listOf("()", "(", ")"), m["ㅐ"])
+        assertEquals(listOf("[]", "[", "]"), m["ㅔ"])
+        assertEquals(listOf("~", "♪", "♩", "♫", "♬", "🎵", "🎶"), m["ㅁ"])
+        assertEquals(listOf("`"), m["ㄴ"])
+        assertEquals(listOf("-", "_", "—"), m["ㅇ"])
+        assertEquals(listOf("+", "=", "±"), m["ㄹ"])
+        assertEquals(listOf("&"), m["ㅎ"])
+        assertEquals(listOf("{}", "{", "}"), m["ㅓ"])
+        assertEquals(listOf(":", ";"), m["ㅏ"])
+        assertEquals(listOf("\"\"", "\"", "''", "'"), m["ㅣ"])
+        assertEquals(listOf("*", "×", "※", "★", "☆"), m["ㅋ"])
+        assertEquals(listOf("❤\uFE0F", "♡", "💕", "💖", "💙", "💔"), m["ㅌ"])
+        assertEquals(listOf("→", "←", "↑", "↓", "↗", "↖", "↘", "↙"), m["ㅊ"])
+        assertEquals(listOf("<>", "<", ">"), m["ㅍ"])
+        assertEquals(listOf("/", "|", "\\"), m["ㅜ"])
+        assertEquals(listOf("?"), m["ㅡ"])
     }
 
-    @Test fun questionAndExclamationSitOnNeighbouringKeys() {
-        // 물음표와 느낌표는 붙어 있는 두 키라 연달아 누르기 쉽다
-        val row = Layouts.koreanSingle.rows[3].filter { it.type == KeyType.CHAR }
-        val q = row.indexOfFirst { "?" in it.hints }
-        val e = row.indexOfFirst { "!" in it.hints }
-        assertEquals(1, kotlin.math.abs(e - q))
+    @Test fun wideLayoutsFollowPcPositionsAcrossAllRows() {
+        val expected = mapOf(
+            1 to listOf("!", "@", "#", "$", "%", "^", "&", "*", "()", "[]"),
+            2 to listOf("~", "`", "-", "+", "■", "※", "{}", ":", "\"\""),
+            3 to listOf("★", "♪", "❤\uFE0F", "→", "<>", "/", "?"),
+        )
+        listOf(Layouts.korean, Layouts.english).forEach { l ->
+            expected.forEach { (r, syms) ->
+                assertEquals("${l.id} 줄$r", syms, letterRowChars(l, r).map { it.hints[0] })
+            }
+        }
     }
 
     @Test fun noSymbolIsOnTwoKeysExceptIntentionalDuplicates() {
@@ -223,11 +243,11 @@ class LayoutsTest {
 
     @Test fun bracketsAndQuotesComeAsPairsByDefault() {
         val byKey = Layouts.koreanSingle.rows.flatten().filter { it.type == KeyType.CHAR }.associate { it.label to it.hints }
-        assertEquals("()", byKey["ㅂ"]!![0]); assertEquals("[]", byKey["ㅈ"]!![0])
-        assertEquals("{}", byKey["ㄷ"]!![0]); assertEquals("<>", byKey["ㄱ"]!![0])
-        assertEquals("\"\"", byKey["ㅅ"]!![0])
+        assertEquals("()", byKey["ㅐ"]!![0]); assertEquals("[]", byKey["ㅔ"]!![0])
+        assertEquals("{}", byKey["ㅓ"]!![0]); assertEquals("<>", byKey["ㅍ"]!![0])
+        assertEquals("\"\"", byKey["ㅣ"]!![0])
         // 한 짝씩도 고를 수 있어야 한다
-        assertTrue(byKey["ㅂ"]!!.containsAll(listOf("(", ")")))
+        assertTrue(byKey["ㅐ"]!!.containsAll(listOf("(", ")")))
     }
 
     @Test fun everyTwoCharHintIsADeclaredPair() {
@@ -352,29 +372,26 @@ class LayoutsTest {
 
     private fun letterRowChars(l: KeyboardLayout, row: Int) = l.rows[row].filter { it.type == KeyType.CHAR }
 
-    /** 두벌식·영어의 가운데 보조 키 위치 (줄 번호 → 글자 키 순번들) */
-    private val centerIdx = mapOf(1 to listOf(6, 7), 2 to listOf(4), 3 to listOf(3))
-
-    @Test fun wideLayoutsAreTheSingleLayoutSplitInTheMiddleSoBothEndsMatch() {
-        for (r in Layouts.LETTER_ROW_START until Layouts.LETTER_ROW_START + 3) {
-            val single = letterRowChars(Layouts.koreanSingle, r)
+    @Test fun wideAndSingleMatchPcLeftAndRightEnds() {
+        val singleLeft = mapOf(1 to 6, 2 to 4)
+        val singleRight = mapOf(1 to 2, 2 to 3, 3 to 5)
+        for ((r, count) in singleLeft) {
+            val single = letterRowChars(Layouts.koreanSingle, r).take(count).map { it.hints[0] }
             listOf(Layouts.korean, Layouts.english).forEach { wide ->
-                val w = letterRowChars(wide, r)
-                val main = w.filterIndexed { i, _ -> i !in centerIdx.getValue(r) }
-                assertEquals(single.size, main.size)
-                main.forEachIndexed { i, key ->
-                    // 같은 줄, 왼쪽(오른쪽) 끝에서 같은 순서의 키는 같은 기호가 기본값
-                    assertEquals("${wide.id} 줄$r ${i}번째", single[i].hints[0], key.hints[0])
-                    // 단모음의 하위 후보는 두벌식·영어보다 많거나 같다 (★ ☆ ※ ♪ 는 가운데 키가 맡음)
-                    assertTrue(single[i].hints.containsAll(key.hints))
-                }
+                assertEquals("${wide.id} 줄$r 왼쪽", single, letterRowChars(wide, r).take(count).map { it.hints[0] })
+            }
+        }
+        for ((r, count) in singleRight) {
+            val single = letterRowChars(Layouts.koreanSingle, r).takeLast(count).map { it.hints[0] }
+            listOf(Layouts.korean, Layouts.english).forEach { wide ->
+                assertEquals("${wide.id} 줄$r 오른쪽", single, letterRowChars(wide, r).takeLast(count).map { it.hints[0] })
             }
         }
     }
 
-    @Test fun keysNextToBackspaceHoldTheMostUsedSymbolsOnEveryLayout() {
-        // 지우기 옆 오른쪽 끝: 윗줄 ~ →, 가운데줄 : / ❤, 아랫줄 ? !
-        val tails = mapOf(1 to listOf("~", "→"), 2 to listOf(":", "/", "❤\uFE0F"), 3 to listOf("!", "?"))
+    @Test fun rightSidePunctuationMatchesDesktopOrderOnEveryLayout() {
+        // 오른쪽 끝: 윗줄 () [], 가운데줄 {} : "", 아랫줄 <> / ?
+        val tails = mapOf(1 to listOf("()", "[]"), 2 to listOf("{}", ":", "\"\""), 3 to listOf("<>", "/", "?"))
         for ((r, expected) in tails) {
             Layouts.all.forEach { l ->
                 assertEquals("${l.id} 줄$r", expected, letterRowChars(l, r).takeLast(expected.size).map { it.hints[0] })
@@ -402,20 +419,23 @@ class LayoutsTest {
         }
     }
 
-    @Test fun extraKeysOnWideLayoutsHoldTheAuxiliarySymbolsInTheMiddleOfTheRow() {
-        val extras = Layouts.SYMBOL_GROUPS.subList(22, 26)
-        val expected = mapOf(1 to extras.subList(0, 2), 2 to extras.subList(2, 3), 3 to extras.subList(3, 4))
-        for ((row, ex) in expected) {
+    @Test fun extraKeysOnWideLayoutsHoldTheAuxiliarySymbols() {
+        val expected = mapOf(
+            2 to listOf(4 to listOf("■", "□", "◆", "◇", "▶"), 5 to listOf("※")),
+            3 to listOf(0 to listOf("★", "☆"), 1 to listOf("♪", "♩", "♫", "♬", "🎵", "🎶")),
+        )
+        for ((row, items) in expected) {
             listOf(Layouts.korean, Layouts.english).forEach { wide ->
                 val keys = letterRowChars(wide, row)
-                assertEquals("${wide.id} 줄$row", ex, centerIdx.getValue(row).map { keys[it].hints })
+                items.forEach { (idx, group) ->
+                    assertEquals("${wide.id} 줄$row ${idx}번째", group, keys[idx].hints)
+                }
             }
         }
     }
 
     @Test fun everyMainSymbolSitsOnTheSameRowAcrossLayouts() {
-        // 예: ? 는 어느 자판에서든 맨 아래 글자 줄, ( ) 는 맨 윗 글자 줄
-        listOf("()", "?", "!", "@", "/", "-", "❤\uFE0F", "→").forEach { sym ->
+        listOf("!", "@", "#", "$", "%", "^", "()", "[]", "~", "`", "-", "+", "{}", ":", "\"\"", "❤\uFE0F", "→", "<>", "/", "?").forEach { sym ->
             val rows = Layouts.all.map { l ->
                 (Layouts.LETTER_ROW_START until Layouts.LETTER_ROW_START + 3).first { r ->
                     letterRowChars(l, r).any { sym in it.hints }
@@ -429,14 +449,16 @@ class LayoutsTest {
 class LayoutsRequestedTweaksTest {
     private fun keys(l: KeyboardLayout) = l.rows.flatten().filter { it.type == KeyType.CHAR }
 
-    @Test fun quotesAndCaretSitRightNextToAngleBracketsOnEveryLayout() {
+    @Test fun topRowFollowsNumberRowSymbolOrderOnEveryLayout() {
         Layouts.all.forEach { l ->
-            val row = keys(l).filter { k -> k.hints.isNotEmpty() && k.hints[0] in listOf("<>", "\"\"", "^") }
-            val all = Layouts.english.rows[1].filter { it.type == KeyType.CHAR }
             val idx = { h: String -> keys(l).indexOfFirst { it.hints.firstOrNull() == h } }
-            assertEquals("${l.id}: <> 바로 오른쪽이 \"\"", idx("<>") + 1, idx("\"\""))
-            assertEquals("${l.id}: \"\" 바로 오른쪽이 ^", idx("\"\"") + 1, idx("^"))
-            assertTrue(row.size == 3 && all.isNotEmpty())
+            val seq = listOf("!", "@", "#", "$", "%", "^")
+            seq.zipWithNext().forEach { (a, b) ->
+                assertEquals("${l.id}: $a 바로 오른쪽이 $b", idx(a) + 1, idx(b))
+            }
+            assertEquals("${l.id}: () 바로 오른쪽이 []", idx("()") + 1, idx("[]"))
+            assertEquals("${l.id}: <> 바로 오른쪽이 /", idx("<>") + 1, idx("/"))
+            assertEquals("${l.id}: / 바로 오른쪽이 ?", idx("/") + 1, idx("?"))
         }
     }
 

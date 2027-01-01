@@ -17,13 +17,10 @@ object Layouts {
     val PAIRS = setOf("()", "[]", "{}", "<>", "\"\"", "''")
 
     /**
-     * 꾹 누르기 기호 묶음 (줄별로 8개·8개·6개 + 두벌식·영어 가운데 보조 키용 4개). 어느 줄에 어느 묶음이 가는지는 [ROW1_GROUPS] 등 참고.
+     * 꾹 누르기 기호 묶음 (총 26개). 실제 키 배치는 아래 [wideRow1Groups]~[wideRow3Groups] 및
+     * [singleRow1Groups]~[singleRow3Groups]에서 PC 키보드 위치에 가깝게 지정한다.
      * 각 묶음의 첫 항목이 기본값(꾹 누르고 그대로 떼면 입력), 나머지는 밀어서 선택.
-     * 자주 쓰는 것을 앞쪽 키에 두었고, 괄호·따옴표는 쌍이 기본이다.
-     * 숫자는 맨 윗줄에 있으므로 제외.
-     *
-     * 뒤쪽 키 배치(단모음 기준): `ㅔ`=→←↑↓, `ㅣ`=하트, `ㅊ`=@, `ㅍ`=_ - —, `ㅜ`=!, `ㅡ`=?
-     * (☆ 키를 없애고 뒤의 키들을 한 칸씩 앞으로 당긴 결과. ? 와 → 는 서로 자리를 바꿨다)
+     * 괄호·따옴표는 쌍이 기본이며, 숫자는 맨 윗줄에 있으므로 제외한다.
      */
     val SYMBOL_GROUPS: List<List<String>> = listOf(
         listOf("()", "(", ")"),
@@ -46,42 +43,45 @@ object Layouts {
         listOf("`"),
         listOf("@", "@naver.com", "@gmail.com"),   // 이메일 주소 뒷부분 (예: id@naver.com)
         listOf("-", "_", "—"),            // _ 는 - 의 하위 후보
-        listOf("!"),                       // ! 와 ? 는 자리를 맞바꿈 (! 가 ㅜ, ? 가 ㅡ = 지우기 바로 옆)
+        listOf("!"),
         listOf("?"),
-        // 이하 4개는 두벌식·영어(글자 키 26개)의 가운데 보조 키에만 놓는다 (단모음은 비슷한 키의 하위 후보로 들어 있음)
+        // 이하 4개는 두벌식·영어(글자 키 26개)의 보조 키에 두고, 단모음(22키)에서는 비슷한 키의 하위 후보로 병합한다
         listOf("★", "☆"),
         listOf("■", "□", "◆", "◇", "▶"),   // 문서 글머리 기호
         listOf("※"),
         listOf("♪", "♩", "♫", "♬", "🎵", "🎶"),   // 음표
     )
 
-    /**
-     * 줄별 기호 묶음. 단모음(8·8·6키)을 기준으로 정하고, 두벌식·영어(10·9·7키)는 **같은 묶음 사이에 보조 키를 끼워**
-     * 왼쪽은 왼쪽 끝에서부터, 오른쪽은 오른쪽 끝에서부터 똑같이 놓는다. 그래서 양 끝(특히 지우기 옆)은
-     * 어느 자판이든 같은 기호이고, 가운데 보조 키([EXTRA_GROUPS])에만 자판별 차이가 있다.
-     */
-    private val ROW1_GROUPS = SYMBOL_GROUPS.subList(0, 8)
-    private val ROW2_GROUPS = SYMBOL_GROUPS.subList(8, 16)
-    private val ROW3_GROUPS = SYMBOL_GROUPS.subList(16, 22)
+    private val symbolGroupByPrimary: Map<String, List<String>> = SYMBOL_GROUPS.associateBy { it[0] }
     private val EXTRA_GROUPS = SYMBOL_GROUPS.subList(22, 26)
 
+    private fun groups(vararg primaries: String): List<List<String>> =
+        primaries.map { symbolGroupByPrimary.getValue(it) }
+
     /**
-     * 단모음에는 가운데 보조 키가 없으니 그 기호들을 비슷한 키의 하위 후보로 넣는다:
+     * 단모음(22키)에는 보조 4키 자리가 없으니 기존 규칙대로 비슷한 키의 하위 후보로 병합한다:
      * ~ → 음표, ^ → 글머리 기호(■ □ ◆ ◇ ▶), * → ※ ★ ☆
      */
-    private val singleRow1Groups = ROW1_GROUPS.map {
-        when (it[0]) { "~" -> it + EXTRA_GROUPS[3]; "^" -> it + EXTRA_GROUPS[1]; else -> it }
+    private fun foldForSingle(list: List<List<String>>) = list.map {
+        when (it[0]) {
+            "~" -> it + EXTRA_GROUPS[3]
+            "^" -> it + EXTRA_GROUPS[1]
+            "*" -> it + EXTRA_GROUPS[2] + EXTRA_GROUPS[0]
+            else -> it
+        }
     }
-    private val singleRow2Groups = ROW2_GROUPS.map { if (it[0] == "*") it + EXTRA_GROUPS[2] + EXTRA_GROUPS[0] else it }
 
-    /** [base]의 앞 [at]개 뒤에 [extra]를 끼운다 */
-    private fun <T> insertAt(base: List<T>, at: Int, extra: List<T>) = base.take(at) + extra + base.drop(at)
+    // PC 키보드 위치 기준 재배치 (기존 26개 특문 유지, 숫자 키 1~0 미배치)
+    // 1줄: 숫자줄 1~0 아래 순서 (! @ # $ % ^ & * () [])
+    // 2줄: 좌측 ~ ` - + · 중앙 ■ ※ · 우측 {} : ""
+    // 3줄: 좌측 ★ ♪ ❤️ → · 우측 <> / ?
+    private val wideRow1Groups = groups("!", "@", "#", "$", "%", "^", "&", "*", "()", "[]")
+    private val wideRow2Groups = groups("~", "`", "-", "+", "■", "※", "{}", ":", "\"\"")
+    private val wideRow3Groups = groups("★", "♪", "❤\uFE0F", "→", "<>", "/", "?")
 
-    // 양 끝(지우기 옆)은 단모음과 똑같이 두고, 가운데 보조 키만 끼운다.
-    // 윗줄은 " ^ 가 <> 바로 오른쪽에 붙도록 ^ 뒤에 끼운다: ( [ { <> "" ^ | 보조 2키 | ~ →
-    private val wideRow1Groups = insertAt(ROW1_GROUPS, 6, EXTRA_GROUPS.subList(0, 2))   // 10키
-    private val wideRow2Groups = insertAt(ROW2_GROUPS, 4, EXTRA_GROUPS.subList(2, 3))   // 9키: 가운데 1키
-    private val wideRow3Groups = insertAt(ROW3_GROUPS, 3, EXTRA_GROUPS.subList(3, 4))   // 7키: 가운데 1키 ♪
+    private val singleRow1Groups = foldForSingle(groups("!", "@", "#", "$", "%", "^", "()", "[]"))
+    private val singleRow2Groups = foldForSingle(groups("~", "`", "-", "+", "&", "{}", ":", "\"\""))
+    private val singleRow3Groups = foldForSingle(groups("*", "❤\uFE0F", "→", "<>", "/", "?"))
 
     private fun spacer(w: Float) = Key(label = "", type = KeyType.SPACER, weight = w)
 
@@ -199,7 +199,7 @@ object Layouts {
                 letters(
                     listOf("ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅜ", "ㅡ"),
                     listOf(null, null, null, null, "ㅠ", null),
-                    ROW3_GROUPS,
+                    singleRow3Groups,
                     weight = singleRowLetterWeight,
                 ) + backspaceMid,
             bottom(),

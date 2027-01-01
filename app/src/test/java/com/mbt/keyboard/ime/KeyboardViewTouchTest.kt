@@ -372,16 +372,16 @@ class KeyboardViewTouchTest {
     }
 
     @Test fun leftHalfKeyKeepsTheMainSymbolOnTheLeftAndSlidesRightForOthers() {
-        assertEquals("()", longPressSelect("ㅂ", 0))                   // 안 밀고 떼면 대표 기호
-        assertEquals("(", longPressSelect("ㅂ", 1))                    // 오른쪽으로 한 칸 → 둘째
-        assertEquals(")", longPressSelect("ㅂ", 2))
+        assertEquals("-", longPressSelect("ㅇ", 0))                    // 안 밀고 떼면 대표 기호
+        assertEquals("_", longPressSelect("ㅇ", 1))                    // 오른쪽으로 한 칸 → 둘째
+        assertEquals("—", longPressSelect("ㅇ", 2))
     }
 
     @Test fun rightHalfKeyPutsTheMainSymbolOnTheRightAndSlidesLeftForOthers() {
-        assertEquals("→", longPressSelect("ㅔ", 0))                    // 안 밀고 떼면 대표 기호 (맨 오른쪽)
-        assertEquals("←", longPressSelect("ㅔ", -1))                   // 왼쪽(안쪽)으로 한 칸 → 둘째
-        assertEquals("↑", longPressSelect("ㅔ", -2))
-        assertEquals("↓", longPressSelect("ㅔ", -3))
+        assertEquals("^", longPressSelect("ㅗ", 0))                    // 안 밀고 떼면 대표 기호 (맨 오른쪽)
+        assertEquals("■", longPressSelect("ㅗ", -1))                   // 왼쪽(안쪽)으로 한 칸 → 둘째
+        assertEquals("□", longPressSelect("ㅗ", -2))
+        assertEquals("◆", longPressSelect("ㅗ", -3))
     }
 
     @Test fun rightHalfPopupSitsAboveTheKeyEndingAtItsRightEdge() {
@@ -393,7 +393,7 @@ class KeyboardViewTouchTest {
         val shot = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
         view.draw(android.graphics.Canvas(shot))        // 말풍선을 그려도 예외 없이 동작
         send(ev(MotionEvent.ACTION_UP, Triple(0, r.centerX(), r.centerY())))
-        assertEquals(listOf("❤\uFE0F"), rec.texts)       // 대표 기호(하트)가 기본 선택
+        assertEquals(listOf("\"\""), rec.texts)         // 대표 기호(쌍따옴표)가 기본 선택
     }
 
     @Test fun tappingPasteStillPastes() {
